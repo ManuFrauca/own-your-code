@@ -1,0 +1,11 @@
+{
+  "name": "own-your-code",
+  "owner": { "name": "Manuel Frauca" },
+  "plugins": [
+    {
+      "name": "own-your-code",
+      "source": "./",
+      "description": "Helps you understand what your coding agent builds so you can explain and defend it."
+    }
+  ]
+}
