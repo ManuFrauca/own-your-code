@@ -55,3 +55,10 @@ test('rejects overlong title, bad id, unknown command, unknown id', () => {
   assert.equal(run(d, 'clear', 'deadbeef').code, 1)
   assert.equal(run(d, 'nope').code, 1)
 })
+test('skip-open writes a single clean log line', () => {
+  const d = proj()
+  run(d, 'skip-open', '--reason', 'a\nb\u0007c')
+  const lines = fs.readFileSync(path.join(d, '.own-your-code', 'log.md'), 'utf8').split('\n').filter(l => l.includes('skipped'))
+  assert.equal(lines.length, 1); assert.match(lines[0], /Reason: a b c$/)
+  assert.doesNotMatch(fs.readFileSync(path.join(d, '.own-your-code', 'log.md'), 'utf8'), /\u0007/)
+})

@@ -96,3 +96,27 @@ test('init keeps cheatsheets/ out of git even when shared', () => {
   const root = tmp(); s.init(root, { shared: true })
   assert.match(fs.readFileSync(path.join(root, '.own-your-code', '.gitignore'), 'utf8'), /^cheatsheets\/$/m)
 })
+
+test('init refuses a symlinked entry and leaves its target untouched', () => {
+  const root = tmp(), dir = path.join(root, '.own-your-code'), target = path.join(tmp(), 'victim')
+  fs.mkdirSync(dir); fs.writeFileSync(target, 'keep'); fs.symlinkSync(target, path.join(dir, '.gitignore'))
+  assert.throws(() => s.init(root, { shared: true }))
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep')
+})
+test('init refuses a symlinked .own-your-code and writes nothing at the target', () => {
+  const root = tmp(), real = tmp()
+  fs.symlinkSync(real, path.join(root, '.own-your-code'))
+  assert.throws(() => s.init(root, { shared: true }))
+  assert.deepEqual(fs.readdirSync(real), [])
+})
+test('init does not follow a symlinked .git/info/exclude', () => {
+  const root = tmp(), target = path.join(tmp(), 'victim')
+  fs.mkdirSync(path.join(root, '.git/info'), { recursive: true }); fs.writeFileSync(target, 'keep')
+  fs.symlinkSync(target, path.join(root, '.git/info/exclude'))
+  s.init(root, { shared: false })
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep')
+})
+test('readItems drops items with a bad id or empty date', () => {
+  const root = project(); write(root, [line({ date: '' }), line({ id: 'zz' }), line({ id: 'dddddddd' })])
+  assert.deepEqual(s.readItems(root).map(i => i.id), ['dddddddd'])
+})

@@ -47,10 +47,10 @@ if (cmd === 'add') {
   if (!s.markRecalled(root, id, { weak: !!flags.weak })) fail('no such item')
   out({ id, recalled: true })
 } else if (cmd === 'skip-open') {
-  const reason = text('reason', true).replace(/\s+/g, ' ')
+  const reason = s.clean(text('reason', true), 500)
   const ids = s.readItems(root).filter(i => i.author === me && i.status === 'open').map(i => i.id)
   s.setStatus(root, ids, 'skipped')
-  fs.appendFileSync(path.join(root, '.own-your-code', 'log.md'), `\n- ${s.today()} ${me}: skipped ${ids.length} open item(s). Reason: ${reason}\n`)
+  fs.appendFileSync(path.join(root, '.own-your-code', 'log.md'), `\n- ${s.today()} ${s.clean(me, 100)}: skipped ${ids.length} open item(s). Reason: ${reason}\n`)
   out({ skipped: ids.length })
 } else if (cmd === 'status') {
   out({
