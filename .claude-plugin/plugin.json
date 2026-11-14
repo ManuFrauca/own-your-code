@@ -3,6 +3,5 @@
   "version": "0.1.0",
   "description": "Helps you understand what your coding agent builds so you can explain and defend it, with a gentle brake before production.",
   "author": { "name": "Manuel Frauca" },
-  "license": "MIT",
-  "hooks": "./hooks/hooks.json"
+  "license": "MIT"
 }

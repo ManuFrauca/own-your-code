@@ -11,13 +11,13 @@ Goal: the user can explain how it works, predict what happens when something cha
 Read `.own-your-code/audiences.md` if it exists. If this audience is there, say what you remember and confirm. If not, ask who will be asking and what they care about (money, risk, timeline, how it works, maintenance). Anyone can be the audience: client, manager, investor, teacher, teammate taking over.
 
 ## 2. Recap, from the sources
-Read `.own-your-code/log.md`, `glossary.md` and `oyc list` (weak and skipped items), then read the code the log points to. Give a short recap of what was built, in plain language, checked against the code rather than the log. Without an activated project (no `OYC:` line, no folder) work from the code only and save nothing.
+Read `.own-your-code/log.md`, `glossary.md` and `oyc list --weak` and `oyc list --open` (your own items only; `--all` would show teammates', which you do not ask about), then read the code the log points to. Give a short recap of what was built, in plain language, checked against the code rather than the log. Without an activated project (no `OYC:` line, no folder) work from the code only and save nothing.
 
 ## 3. Play the audience
 Ask 3 to 5 questions, one at a time, in that person's voice and at their level. Start with the weak and skipped items. Wait for an unaided answer; correct it with the closing-question rules (what is right only if the code agrees, what is missing, invite questions). Never praise a wrong or incomplete answer, and say "I'm not sure" when you are. Make it feel like a conversation, not an exam.
 
 ## 4. Cheat sheet
-Write a one-page sheet to `.own-your-code/cheatsheets/<date>-<audience>.md`, where `<audience>` is a slug of the audience restricted to `[a-z0-9-]`, at most 40 characters. Contents: key points; each question where the user was weak, with a good answer; the glossary terms that matter. It is not committed by default because it shows where the user struggled. Without an activated project, show it in the chat instead.
+Write a one-page sheet to `.own-your-code/cheatsheets/<date>-<audience>.md`, where `<date>` is `YYYY-MM-DD` and `<audience>` is a slug of the audience restricted to `[a-z0-9-]`, at most 40 characters (use `audience` if it slugs to empty). Contents: key points; each question where the user was weak, with a good answer; the glossary terms that matter. It is not committed by default because it shows where the user struggled. Without an activated project, show it in the chat instead.
 
 ## 5. Remember the audience
 Update `audiences.md`: who they are, what they asked, where the user struggled. Next time you build on it.

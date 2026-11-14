@@ -21,6 +21,8 @@ const text = (name, required) => {
   return v
 }
 const idArg = () => /^[0-9a-f]{8}$/.test(pos[0] || '') ? pos[0] : fail('invalid id')
+// Items of other authors are never changed from here.
+const mineOrFail = id => { const it = s.readItems(root).find(i => i.id === id); if (it && it.author !== me) fail('not your item') }
 
 if (cmd === 'init') {
   const root = process.cwd()
@@ -40,10 +42,12 @@ if (cmd === 'add') {
   out(s.addItem(root, { title: text('title', true), question: text('question', true), status, weak: !!flags.weak }))
 } else if (cmd === 'clear') {
   const id = idArg()
+  mineOrFail(id)
   if (!s.setStatus(root, [id], 'cleared', { weak: !!flags.weak })) fail('no such item')
   out({ id, status: 'cleared', weak: !!flags.weak })
 } else if (cmd === 'recalled') {
   const id = idArg()
+  mineOrFail(id)
   if (!s.markRecalled(root, id, { weak: !!flags.weak })) fail('no such item')
   out({ id, recalled: true })
 } else if (cmd === 'skip-open') {
@@ -59,5 +63,5 @@ if (cmd === 'add') {
     recall: s.recallCandidate(root, me, s.today()),
   })
 } else {
-  out(s.readItems(root).filter(i => (!flags.open || i.status === 'open') && (!flags.weak || i.weak)))
+  out(s.readItems(root).filter(i => (flags.all || i.author === me) && (!flags.open || i.status === 'open') && (!flags.weak || i.weak)))
 }

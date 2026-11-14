@@ -26,10 +26,16 @@ test('plugin.json', () => {
   const p = JSON.parse(read('.claude-plugin/plugin.json'))
   assert.equal(p.name, 'own-your-code')
   assert.equal(p.version, '0.1.0')
-  assert.equal(p.hooks, './hooks/hooks.json')
+  assert.ok(!('hooks' in p)) // hooks/hooks.json is loaded automatically
+  assert.ok(fs.existsSync(path.join(root, 'hooks', 'hooks.json')))
 })
 test('marketplace.json', () => {
   const m = JSON.parse(read('.claude-plugin/marketplace.json'))
   assert.equal(m.plugins.length, 1)
   assert.equal(m.plugins[0].source, './')
+})
+test('every oyc command mentioned exists', () => {
+  for (const f of ['activate', 'pending', 'rehearse'].map(n => `skills/${n}/SKILL.md`).concat('rules/core.md'))
+    for (const m of read(f).matchAll(/\boyc ([a-z-]+)/g))
+      assert.ok(['init', 'add', 'clear', 'skip-open', 'recalled', 'status', 'list'].includes(m[1]), `${f}: oyc ${m[1]}`)
 })

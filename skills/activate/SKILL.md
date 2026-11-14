@@ -15,13 +15,13 @@ Activation adds a small state folder and the pre-production brake. Without it th
 Explain each option in a sentence, since the user may not know what the folder or brake is.
 
 ## 2. Run it
-Run `oyc init` for local, or `oyc init --shared` for shared, from the project root. It is safe to run again.
+Run `oyc init` for local, or `oyc init --shared` for shared, from the project root. It is safe to run again, but `shared` is only set on the first run: later runs leave `config.json` alone. To switch later, edit `shared` in `config.json` and adjust `.git/info/exclude`. If `oyc init` exits with an error (for example the folder is a symbolic link), tell the user what it said and stop; do not work around it.
 
 ## 3. Apply the other answers
 `init` writes `.own-your-code/config.json` as `{"gate":"gate","deployCommands":[],"shared":false}`. Edit that file with your normal file tools: set `"gate"` to `"gate"` or `"warn"`, and put each extra deploy command in `"deployCommands"` as a string. Keep the file valid JSON and leave `shared` as `init` wrote it.
 
 ## 4. Say what happened
-List exactly what was created inside `.own-your-code/`: `items.jsonl` (pending questions), `log.md`, `glossary.md`, `audiences.md`, `config.json`, `cheatsheets/`. Say whether the folder is excluded from git (local) or left for the user to commit (shared). State plainly that nothing was pushed and no remote was touched.
+List exactly what was created inside `.own-your-code/`: `items.jsonl` (pending questions), `log.md`, `glossary.md`, `audiences.md`, `config.json`, `cheatsheets/` and a `.gitignore` inside the folder. Say whether the folder is excluded from git (local) or left for the user to commit (shared). State plainly that nothing was pushed and no remote was touched.
 
 ## 5. Profile
 If the session context says `PROFILE: missing`, ask for the short self-description now, as the always-on rules describe, and save it.
