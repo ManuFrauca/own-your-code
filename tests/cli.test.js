@@ -1,0 +1,57 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('fs'), path = require('path')
+const { spawnSync } = require('child_process')
+const { tmp } = require('./helpers')
+const BIN = path.join(__dirname, '..', 'bin', 'oyc.js')
+const run = (cwd, ...args) => {
+  const r = spawnSync('node', [BIN, ...args], { cwd, encoding: 'utf8' })
+  return { code: r.status, out: r.stdout, err: r.stderr, json: () => JSON.parse(r.stdout) }
+}
+const proj = () => { const d = tmp(); assert.equal(run(d, 'init').code, 0); return d }
+
+test('init creates the six entries', () => {
+  const d = proj()
+  for (const e of ['items.jsonl', 'log.md', 'glossary.md', 'audiences.md', 'config.json', 'cheatsheets'])
+    assert.ok(fs.existsSync(path.join(d, '.own-your-code', e)), e)
+})
+test('add, status, clear --weak', () => {
+  const d = proj()
+  const id = run(d, 'add', '--title', 'T', '--question', 'Q').json().id
+  assert.equal(run(d, 'status').out.trim(), '{"open":1,"weak":0,"recall":null}')
+  run(d, 'clear', id, '--weak')
+  assert.equal(run(d, 'status').out.trim(), '{"open":0,"weak":1,"recall":null}')
+})
+test('add --status cleared and list filters', () => {
+  const d = proj()
+  run(d, 'add', '--title', 'A', '--question', 'Q', '--status', 'cleared', '--weak')
+  run(d, 'add', '--title', 'B', '--question', 'Q')
+  assert.equal(run(d, 'list').json().length, 2)
+  assert.equal(run(d, 'list', '--open').json()[0].title, 'B')
+  assert.equal(run(d, 'list', '--weak').json()[0].title, 'A')
+})
+test('skip-open skips and logs reason and date', () => {
+  const d = proj()
+  run(d, 'add', '--title', 'T', '--question', 'Q')
+  assert.equal(run(d, 'skip-open', '--reason', 'hotfix').code, 0)
+  assert.equal(run(d, 'status').json().open, 0)
+  const log = fs.readFileSync(path.join(d, '.own-your-code', 'log.md'), 'utf8')
+  assert.match(log, /hotfix/); assert.match(log, /\d{4}-\d{2}-\d{2}/)
+})
+test('recalled marks the item', () => {
+  const d = proj()
+  const id = run(d, 'add', '--title', 'T', '--question', 'Q').json().id
+  assert.equal(run(d, 'recalled', id, '--weak').code, 0)
+  assert.equal(run(d, 'list').json()[0].recalled, true)
+})
+test('outside an activated project: exit 1 with "not activated"', () => {
+  const r = run(tmp(), 'status')
+  assert.equal(r.code, 1); assert.match(r.err, /not activated/)
+})
+test('rejects overlong title, bad id, unknown command, unknown id', () => {
+  const d = proj()
+  assert.equal(run(d, 'add', '--title', 'x'.repeat(501), '--question', 'Q').code, 1)
+  assert.equal(run(d, 'clear', '../x').code, 1)
+  assert.equal(run(d, 'clear', 'deadbeef').code, 1)
+  assert.equal(run(d, 'nope').code, 1)
+})

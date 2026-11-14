@@ -1,0 +1,98 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('fs'), path = require('path')
+const s = require('../lib/state')
+const { tmp, project, itemsPath, line, write } = require('./helpers')
+
+test('findProject walks upward', () => {
+  const root = project(); const deep = path.join(root, 'a', 'b'); fs.mkdirSync(deep, { recursive: true })
+  assert.equal(s.findProject(deep), root)
+})
+test('findProject returns null when not activated', () => {
+  assert.equal(s.findProject(tmp()), null)
+})
+test('findProject returns null for a symlinked folder', () => {
+  const root = tmp(), real = tmp()
+  fs.symlinkSync(real, path.join(root, '.own-your-code'))
+  assert.equal(s.findProject(root), null)
+})
+test('findProject returns null when an entry inside is a symlink, without searching further', () => {
+  const outer = project(), inner = path.join(outer, 'in'); fs.mkdirSync(path.join(inner, '.own-your-code'), { recursive: true })
+  fs.symlinkSync(tmp(), path.join(inner, '.own-your-code', 'cheatsheets'))
+  assert.equal(s.findProject(inner), null)
+})
+test('readItems skips blank and truncated lines', () => {
+  const root = project()
+  fs.writeFileSync(itemsPath(root), line({ id: 'aaaaaaaa' }) + '\n\n' + line({ id: 'bbbbbbbb' }) + '\n{"id":"x","da')
+  assert.equal(s.readItems(root).length, 2)
+})
+test('readItems drops long lines, unknown status and wrong types', () => {
+  const root = project()
+  write(root, [line({ title: 'x'.repeat(5000) }), line({ status: 'weird' }), line({ title: 5 }), line({ id: 'cccccccc' })])
+  assert.deepEqual(s.readItems(root).map(i => i.id), ['cccccccc'])
+})
+test('readItems on a missing file is empty', () => {
+  assert.deepEqual(s.readItems(project()), [])
+})
+test('openCount counts only the given author', () => {
+  const root = project()
+  write(root, [line({ author: 'ana' }), line({ author: 'ana' }), line({ author: 'ben' }), line({ author: 'ana', status: 'cleared' })])
+  assert.equal(s.openCount(root, 'ana'), 2)
+})
+test('gitUser falls back to unknown', () => {
+  const saved = { ...process.env }
+  Object.assign(process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }) // ignore the developer's own user.name
+  try { assert.equal(s.gitUser(tmp()), 'unknown') } finally { process.env = saved }
+})
+test('recallCandidate ignores today and future dates', () => {
+  const root = project()
+  write(root, [line({ date: '2026-11-15' }), line({ date: '2026-11-16' }), line({ date: '2026-11-14', recalled: true }), line({ date: '2026-11-13' })])
+  assert.equal(s.recallCandidate(root, 'ana', '2026-11-15').date, '2026-11-13')
+})
+test('recallCandidate is null when nothing earlier is un-recalled', () => {
+  const root = project(); write(root, [line({ date: '2026-11-15' })])
+  assert.equal(s.recallCandidate(root, 'ana', '2026-11-15'), null)
+})
+test('recallCandidate returns the oldest', () => {
+  const root = project(); write(root, [line({ id: 'bbbbbbbb', date: '2026-11-14' }), line({ id: 'aaaaaaaa', date: '2026-11-12' })])
+  assert.equal(s.recallCandidate(root, 'ana', '2026-11-15').id, 'aaaaaaaa')
+})
+test('addItem, setStatus and markRecalled round trip', () => {
+  const root = project()
+  const it = s.addItem(root, { title: 'T', question: 'Q' })
+  assert.match(it.id, /^[0-9a-f]{8}$/); assert.equal(it.status, 'open'); assert.equal(it.date, s.today())
+  assert.equal(s.setStatus(root, [it.id, 'deadbeef'], 'cleared', { weak: true }), 1)
+  assert.equal(s.markRecalled(root, it.id, { weak: false }), true)
+  assert.equal(s.markRecalled(root, 'deadbeef', {}), false)
+  const [r] = s.readItems(root)
+  assert.deepEqual([r.status, r.weak, r.recalled], ['cleared', false, true])
+})
+test('readConfig defaults and values', () => {
+  const root = project()
+  assert.deepEqual(s.readConfig(root), { gate: 'gate', deployCommands: [], shared: false })
+  fs.writeFileSync(path.join(root, '.own-your-code', 'config.json'), '{"gate":"warn","deployCommands":["make ship"],"shared":true}')
+  assert.deepEqual(s.readConfig(root), { gate: 'warn', deployCommands: ['make ship'], shared: true })
+  fs.writeFileSync(path.join(root, '.own-your-code', 'config.json'), 'nope')
+  assert.equal(s.readConfig(root).gate, 'gate')
+})
+test('init excludes the folder locally and only once', () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, '.git'))
+  s.init(root, { shared: false }); s.init(root, { shared: false })
+  const ex = fs.readFileSync(path.join(root, '.git/info/exclude'), 'utf8')
+  assert.equal(ex.split('.own-your-code/').length - 1, 1)
+})
+test('init --shared leaves exclude untouched', () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, '.git'))
+  s.init(root, { shared: true })
+  assert.equal(fs.existsSync(path.join(root, '.git/info/exclude')), false)
+  assert.equal(s.readConfig(root).shared, true)
+})
+test('init skips exclude when .git is a file (worktree)', () => {
+  const root = tmp(); fs.writeFileSync(path.join(root, '.git'), 'gitdir: /x')
+  s.init(root, { shared: false })
+  assert.ok(fs.existsSync(path.join(root, '.own-your-code', 'items.jsonl')))
+})
+test('init keeps cheatsheets/ out of git even when shared', () => {
+  const root = tmp(); s.init(root, { shared: true })
+  assert.match(fs.readFileSync(path.join(root, '.own-your-code', '.gitignore'), 'utf8'), /^cheatsheets\/$/m)
+})
