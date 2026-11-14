@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
 const { tmp } = require('./helpers')
+const { today } = require('../lib/state')
 const BIN = path.join(__dirname, '..', 'bin', 'oyc.js')
 const run = (cwd, ...args) => {
   const r = spawnSync('node', [BIN, ...args], { cwd, encoding: 'utf8' })
@@ -36,7 +37,7 @@ test('skip-open skips and logs reason and date', () => {
   assert.equal(run(d, 'skip-open', '--reason', 'hotfix').code, 0)
   assert.equal(run(d, 'status').json().open, 0)
   const log = fs.readFileSync(path.join(d, '.own-your-code', 'log.md'), 'utf8')
-  assert.match(log, /hotfix/); assert.match(log, /\d{4}-\d{2}-\d{2}/)
+  assert.match(log, /hotfix/); assert.ok(log.includes(today()))
 })
 test('recalled marks the item', () => {
   const d = proj()
@@ -75,4 +76,15 @@ test('list is author-scoped, --all shows everyone, clear refuses other authors',
   assert.match(r.err, /not your item/)
   assert.equal(run(d, 'recalled', 'bbbbbbbb').code, 1)
   assert.equal(run(d, 'list', '--all').json().find(i => i.id === 'bbbbbbbb').status, 'open')
+})
+test('init through a symbolic link: one stderr line, exit 1, no stack trace', () => {
+  const d = tmp(); fs.symlinkSync(tmp(), path.join(d, '.own-your-code'))
+  const r = run(d, 'init')
+  assert.equal(r.code, 1); assert.equal(r.err, 'refusing to use .own-your-code: symbolic link found\n'); assert.equal(r.out, '')
+})
+test('skip-open with a reason that cleans to empty: reason required', () => {
+  const d = proj(); run(d, 'add', '--title', 'T', '--question', 'Q')
+  const r = run(d, 'skip-open', '--reason', ' \t ')
+  assert.equal(r.code, 1); assert.match(r.err, /reason required/)
+  assert.equal(run(d, 'status').json().open, 1)
 })

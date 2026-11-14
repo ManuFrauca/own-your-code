@@ -40,9 +40,12 @@ test('openCount counts only the given author', () => {
   assert.equal(s.openCount(root, 'ana'), 2)
 })
 test('gitUser falls back to unknown', () => {
-  const saved = { ...process.env }
-  Object.assign(process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }) // ignore the developer's own user.name
-  try { assert.equal(s.gitUser(tmp()), 'unknown') } finally { process.env = saved }
+  const set = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } // ignore the developer's own user.name
+  const saved = Object.fromEntries(Object.keys(set).map(k => [k, process.env[k]]))
+  Object.assign(process.env, set)
+  try { assert.equal(s.gitUser(tmp()), 'unknown') } finally {
+    for (const k in saved) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]
+  }
 })
 test('recallCandidate ignores today and future dates', () => {
   const root = project()

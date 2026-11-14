@@ -9,18 +9,20 @@ const HOOK = path.join(__dirname, '..', 'hooks', 'pre-push.js')
 const OYC = path.join(__dirname, '..', 'bin', 'oyc.js')
 
 for (const c of ['git push', 'git push origin main', 'git -C sub push', 'cd x && git push', 'npm test; git push -u origin f',
-  'git -c user.name=x push', 'git --no-pager push', 'git --git-dir=.git --work-tree=. push', 'true | git push', 'git push || echo no', 'FOO=1 git push'])
+  'git -c user.name=x push', 'git --no-pager push', 'git --git-dir=.git --work-tree=. push', 'true | git push', 'git push || echo no', 'FOO=1 git push', 'git push -- -n', 'git push origin -- --dry-run'])
   test(`ship: ${c}`, () => assert.equal(isShipCommand(c, []), true))
 for (const c of ['git push --dry-run', 'git pushx', 'git status', 'echo "git push"', 'git stash push', "echo 'a; git push'",
-  'git commit -m "git push"', 'git commit -m "x && git push"', '', 'git', 'git -C'])
+  'git commit -m "git push"', 'git commit -m "x && git push"', '', 'git', 'git -C', 'git push -nu origin f', 'git push -un origin f'])
   test(`not ship: ${c}`, () => assert.equal(isShipCommand(c, []), false))
 test('deploy command from config', () => assert.equal(isShipCommand('vercel --prod', ['vercel --prod']), true))
 test('deploy command after &&', () => assert.equal(isShipCommand('npm run build && vercel --prod', ['vercel --prod']), true))
+test('deploy command behind VAR=value', () => assert.equal(isShipCommand('FOO=1 vercel --prod', ['vercel --prod']), true))
 test('deploy command is not a substring match', () => assert.equal(isShipCommand('echo vercel --prod', ['vercel --prod']), false))
 
 const hook = (cwd, input, env = {}) => {
   const e = { ...process.env, ...env }
   if (!('CI' in env)) delete e.CI
+  if (!('OYC_DISABLE' in env)) delete e.OYC_DISABLE
   const r = spawnSync('node', [HOOK], { cwd, input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env: e })
   return { code: r.status, out: r.stdout }
 }

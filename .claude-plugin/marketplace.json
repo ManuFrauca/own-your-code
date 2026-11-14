@@ -1,5 +1,6 @@
 {
   "name": "own-your-code",
+  "description": "Marketplace for own-your-code, a plugin that helps you understand what your coding agent builds.",
   "owner": { "name": "Manuel Frauca" },
   "plugins": [
     {

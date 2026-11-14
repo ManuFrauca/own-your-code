@@ -1,7 +1,8 @@
 const s = require('../lib/state')
 
 // Quote-aware split into command segments of tokens. Parses only; never runs anything.
-// shortcut: no subshells, $(...), heredocs or `sh -c` bodies; those are not gated (fail open).
+// shortcut: not gated, fail open: subshells `( )`, `{ }`, `then`/`!`/`time` prefixes, `$(...)`, `sh -c` bodies.
+// Known false positive: a bare heredoc body line reading `git push` is gated.
 function segments(cmd) {
   const out = []; let toks = [], cur = '', has = false, q = null
   const word = () => { if (has) toks.push(cur); cur = ''; has = false }
@@ -19,18 +20,22 @@ function segments(cmd) {
   return out
 }
 
+const stripEnv = t => { while (t.length && /^[A-Za-z_]\w*=/.test(t[0])) t = t.slice(1); return t }
+
 const isPush = t => {
-  while (t.length && /^[A-Za-z_]\w*=/.test(t[0])) t = t.slice(1)
+  t = stripEnv(t)
   if (t[0] !== 'git') return false
   let i = 1
   while (i < t.length && t[i].startsWith('-')) i += ['-C', '-c', '--git-dir', '--work-tree', '--namespace'].includes(t[i]) ? 2 : 1
-  return t[i] === 'push' && !t.slice(i + 1).some(a => a === '--dry-run' || a === '-n')
+  const rest = t.slice(i + 1), end = rest.indexOf('--')
+  // bundled short flags containing n (-nu) are dry-run; nothing after `--` is an option
+  return t[i] === 'push' && !(end < 0 ? rest : rest.slice(0, end)).some(a => a === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(a))
 }
 
 function isShipCommand(command, deployCommands) {
   if (typeof command !== 'string') return false
   const deploys = (deployCommands || []).map(d => segments(d)[0]).filter(Boolean)
-  return segments(command).some(t => isPush(t) || deploys.some(d => d.every((w, i) => t[i] === w)))
+  return segments(command).map(stripEnv).some(t => isPush(t) || deploys.some(d => d.every((w, i) => t[i] === w)))
 }
 
 function main() {

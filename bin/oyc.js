@@ -26,7 +26,10 @@ const mineOrFail = id => { const it = s.readItems(root).find(i => i.id === id); 
 
 if (cmd === 'init') {
   const root = process.cwd()
-  s.init(root, { shared: !!flags.shared })
+  try { s.init(root, { shared: !!flags.shared }) } catch (e) {
+    if (/symbolic link/.test(e.message)) fail('refusing to use .own-your-code: symbolic link found')
+    throw e
+  }
   out({ root, shared: !!flags.shared })
   process.exit(0)
 }
@@ -52,6 +55,7 @@ if (cmd === 'add') {
   out({ id, recalled: true })
 } else if (cmd === 'skip-open') {
   const reason = s.clean(text('reason', true), 500)
+  if (!reason) fail('reason required')
   const ids = s.readItems(root).filter(i => i.author === me && i.status === 'open').map(i => i.id)
   s.setStatus(root, ids, 'skipped')
   fs.appendFileSync(path.join(root, '.own-your-code', 'log.md'), `\n- ${s.today()} ${s.clean(me, 100)}: skipped ${ids.length} open item(s). Reason: ${reason}\n`)

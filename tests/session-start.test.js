@@ -12,6 +12,7 @@ const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); retu
 function run(cwd, { home = tmp(), env = {}, input } = {}) {
   const e = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env }
   if (!('CI' in env)) delete e.CI
+  if (!('OYC_DISABLE' in env)) delete e.OYC_DISABLE
   const r = spawnSync('node', [HOOK], { cwd, input: input ?? JSON.stringify({ cwd }), encoding: 'utf8', env: e })
   assert.equal(r.status, 0)
   return JSON.parse(r.stdout)
