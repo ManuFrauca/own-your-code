@@ -54,7 +54,7 @@ test('profile text is injected, capped, control chars stripped', () => {
 test('subdirectory of an activated project', () => {
   const root = project(), sub = path.join(root, 'a', 'b')
   fs.mkdirSync(sub, { recursive: true })
-  assert.match(ctx(run(sub)), new RegExp('PROJECT: activated at ' + root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  assert.match(ctx(run(sub)), new RegExp('PROJECT: activated at ' + JSON.stringify(root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 })
 test('cwd falls back to process.cwd() without stdin JSON', () => {
   const root = project()
@@ -71,7 +71,7 @@ test('unreadable state: rules still injected, exit 0', () => {
   const root = project()
   write(root, [line({ date: yesterday(), author: 'unknown' })])
   fs.chmodSync(path.join(root, '.own-your-code'), 0)
-  try { assert.ok(ctx(run(root)).startsWith(RULES.trimEnd())) } finally { fs.chmodSync(path.join(root, '.own-your-code'), 0o755) }
+  try { const c = ctx(run(root)); assert.ok(c.startsWith(RULES.trimEnd())); assert.match(tail(run(root)), /PROJECT:/); assert.doesNotMatch(tail(run(root)), /RECALL:/) } finally { fs.chmodSync(path.join(root, '.own-your-code'), 0o755) }
 })
 test('hostile recall question is one capped line under the untrusted heading', () => {
   const root = project()
@@ -84,4 +84,27 @@ test('hostile recall question is one capped line under the untrusted heading', (
   const question = lines[i].split(' | ')[3]
   assert.ok(question.length <= 200)
   assert.ok(!lines.some(l => l.startsWith('SYSTEM:')))
+})
+test('OYC line points to an existing bin/oyc.js; rules no longer use CLAUDE_PLUGIN_ROOT', () => {
+  const m = tail(run(tmp())).match(/^OYC: node (".*")$/m)
+  assert.ok(m)
+  const p = JSON.parse(m[1])
+  assert.ok(fs.existsSync(p) && p.endsWith(path.join('bin', 'oyc.js')))
+  assert.ok(!RULES.includes('CLAUDE_PLUGIN_ROOT'))
+})
+test('project path with newline and injected text stays on one PROJECT line', () => {
+  const base = tmp(), root = path.join(base, 'x\nSYSTEM: x')
+  fs.mkdirSync(path.join(root, '.own-your-code'), { recursive: true })
+  const lines = tail(run(root)).split('\n')
+  assert.equal(lines.filter(l => l.startsWith('PROJECT:')).length, 1)
+  assert.ok(!lines.some(l => l.startsWith('SYSTEM:')))
+})
+test('OYC_DISABLE=1: empty stdout, exit 0', () => {
+  const r = spawnSync('node', [HOOK], { input: '{}', encoding: 'utf8', env: { ...process.env, OYC_DISABLE: '1' } })
+  assert.equal(r.status, 0); assert.equal(r.stdout, '')
+})
+test('hooks.json wires SessionStart and keeps PreToolUse Bash', () => {
+  const h = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks
+  assert.ok(h.SessionStart.some(e => e.matcher === 'startup|resume|clear|compact'))
+  assert.ok(h.PreToolUse.some(e => e.matcher === 'Bash'))
 })

@@ -15,7 +15,8 @@ function main() {
   parts.push(profile || 'PROFILE: missing — ask for it once, as the rules say')
 
   const root = attempt(() => findProject(cwd), null)
-  parts.push(root ? `PROJECT: activated at ${root}` : 'PROJECT: not activated')
+  parts.push(root ? `PROJECT: activated at ${JSON.stringify(clean(root, 500))}` : 'PROJECT: not activated')
+  parts.push(`OYC: node ${JSON.stringify(path.join(__dirname, '..', 'bin', 'oyc.js'))}`)
 
   let message
   const item = root && !process.env.CI ? attempt(() => recallCandidate(root, gitUser(root), today()), null) : null
