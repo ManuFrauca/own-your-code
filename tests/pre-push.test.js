@@ -9,10 +9,10 @@ const HOOK = path.join(__dirname, '..', 'hooks', 'pre-push.js')
 const OYC = path.join(__dirname, '..', 'bin', 'oyc.js')
 
 for (const c of ['git push', 'git push origin main', 'git -C sub push', 'cd x && git push', 'npm test; git push -u origin f',
-  'git -c user.name=x push', 'git --no-pager push', 'git --git-dir=.git --work-tree=. push', 'true | git push', 'git push || echo no', 'FOO=1 git push', 'git push -- -n', 'git push origin -- --dry-run'])
+  'git -c user.name=x push', 'git --no-pager push', 'git --git-dir=.git --work-tree=. push', 'true | git push', 'git push || echo no', 'FOO=1 git push', 'git push -- -n', 'git push -onotify', 'git push -nu origin x', 'git push -fun', 'git push origin -- --dry-run'])
   test(`ship: ${c}`, () => assert.equal(isShipCommand(c, []), true))
 for (const c of ['git push --dry-run', 'git pushx', 'git status', 'echo "git push"', 'git stash push', "echo 'a; git push'",
-  'git commit -m "git push"', 'git commit -m "x && git push"', '', 'git', 'git -C', 'git push -nu origin f', 'git push -un origin f'])
+  'git commit -m "git push"', 'git commit -m "x && git push"', '', 'git', 'git -C', 'git push -n', 'git push --dry-run origin main'])
   test(`not ship: ${c}`, () => assert.equal(isShipCommand(c, []), false))
 test('deploy command from config', () => assert.equal(isShipCommand('vercel --prod', ['vercel --prod']), true))
 test('deploy command after &&', () => assert.equal(isShipCommand('npm run build && vercel --prod', ['vercel --prod']), true))

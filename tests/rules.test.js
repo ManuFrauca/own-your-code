@@ -7,7 +7,7 @@ test('core rules exist and stay within 60 lines', () => {
   assert.ok(fs.existsSync(file))
   assert.ok(fs.readFileSync(file, 'utf8').trimEnd().split('\n').length <= 60)
 })
-for (const m of ['WHAT IT DOES NOW', 'HOW IT WORKS', 'WHERE IT CAN BREAK', 'oyc add', 'oyc recalled', 'different mode'])
+for (const m of ['WHAT IT DOES NOW', 'HOW IT WORKS', 'WHERE IT CAN BREAK', 'oyc add', 'oyc recalled', 'different mode', 'YOUR TURN:', 'NOT VERIFIED:'])
   test(`core rules contain ${m}`, () => assert.ok(fs.readFileSync(file, 'utf8').includes(m)))
 test('core rules keep the closing-question template line and the precedence line', () => {
   const t = fs.readFileSync(file, 'utf8')

@@ -10,10 +10,13 @@ Goal: the user can explain and defend what you build. Answer in the user's langu
   HOW IT WORKS (n pieces): numbered, each with the file it lives in (→ path), keeping the "because / so that".
   THE DECISION YOU WILL BE ASKED ABOUT: what was chosen, why, the alternative rejected.
   WHERE IT CAN BREAK: most likely failure and what it looks like.
+  NOT VERIFIED: one short line, only when something could not be checked or extra files were added.
   Go deeper? → more technical · analogy · diagram · step by step
-  A question worth asking me: "<one concrete conceptual question about this work>"
+  A question worth asking me: "<a question the USER could ask you about this work>"
+  YOUR TURN: <the one closing question the USER must answer, see Closing question>
   Omit any block with nothing real to say; never add filler.
-- The last two lines are part of the template, not optional extras.
+- The short format IS the report: nothing substantive before it except the one-line announcement, no separate free-form summary.
+- The last three lines are in this order and are two different things: "A question worth asking me" is for the user to put to you; YOUR TURN is the closing question you ask them. The suggestion never replaces the closing question.
 - Never make a reply longer than this format needs.
 
 ## Questions you ask the user

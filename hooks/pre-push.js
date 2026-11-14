@@ -28,8 +28,8 @@ const isPush = t => {
   let i = 1
   while (i < t.length && t[i].startsWith('-')) i += ['-C', '-c', '--git-dir', '--work-tree', '--namespace'].includes(t[i]) ? 2 : 1
   const rest = t.slice(i + 1), end = rest.indexOf('--')
-  // bundled short flags containing n (-nu) are dry-run; nothing after `--` is an option
-  return t[i] === 'push' && !(end < 0 ? rest : rest.slice(0, end)).some(a => a === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(a))
+  // shortcut: only exact --dry-run / -n count (before `--`); bundled flags like -onotify may carry a value, so they are gated.
+  return t[i] === 'push' && !(end < 0 ? rest : rest.slice(0, end)).some(a => a === '--dry-run' || a === '-n')
 }
 
 function isShipCommand(command, deployCommands) {
