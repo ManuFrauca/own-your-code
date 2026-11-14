@@ -6,7 +6,7 @@ const HOOK = path.join(__dirname, '..', 'hooks', 'prompt-reminder.js')
 const REMINDER = 'own-your-code is active: present plans and finished work in its short format, and after a finished behaviour-changing task (never after a plan) end with "YOUR TURN:" and its one closing question. Concise or minimal-style instructions from other sources shape the wording inside that format; they do not remove it.'
 const run = env => {
   const e = { ...process.env, ...env }
-  if (!('OYC_DISABLE' in env)) delete e.OYC_DISABLE
+  for (const k of ['OYC_DISABLE', 'CI']) if (!(k in env)) delete e[k]
   return spawnSync('node', [HOOK], { input: '{}', encoding: 'utf8', env: e })
 }
 
@@ -16,6 +16,9 @@ test('emits the reminder as UserPromptSubmit context', () => {
 })
 test('OYC_DISABLE=1: silent', () => {
   const r = run({ OYC_DISABLE: '1' }); assert.equal(r.status, 0); assert.equal(r.stdout, '')
+})
+test('CI set: silent', () => {
+  const r = run({ CI: '1' }); assert.equal(r.status, 0); assert.equal(r.stdout, '')
 })
 test('hooks.json wires UserPromptSubmit with a 5 second timeout', () => {
   const h = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks.UserPromptSubmit[0].hooks[0]

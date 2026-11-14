@@ -23,7 +23,6 @@ function segments(cmd) {
 const stripEnv = t => { while (t.length && /^[A-Za-z_]\w*=/.test(t[0])) t = t.slice(1); return t }
 
 const isPush = t => {
-  t = stripEnv(t)
   if (t[0] !== 'git') return false
   let i = 1
   while (i < t.length && t[i].startsWith('-')) i += ['-C', '-c', '--git-dir', '--work-tree', '--namespace'].includes(t[i]) ? 2 : 1

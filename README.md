@@ -10,7 +10,7 @@ People who build software with a coding agent increasingly ship things they cann
 
 Same request ("add a SAVE10 discount to cart.py"), two agent summaries.
 
-Before (a typical summary):
+Before: the same request, same setup, without the plugin's reminder (Run A):
 
 ```
 `cart.py` now takes an optional `code` argument, and `total(items, "SAVE10")`
@@ -22,35 +22,37 @@ Not done:
 - The result isn't rounded, so a cart of 19.99 gives a float like 17.991.
 ```
 
-After (with own-your-code):
+After, with own-your-code (Run D):
 
 ```
-I'll ask you one question about this at the end.
+I'll ask one question about this at the end.
 
-WHAT IT DOES NOW: total(items, code=None) takes an optional discount code.
-With SAVE10 the total is 10% lower. With no code, or an unknown one, the
-total is unchanged.
+WHAT IT DOES NOW: total(items, code=None) returns the plain sum, or the sum
+times 0.9 when code == "SAVE10". Any other code is ignored and gets the
+full price.
 
 HOW IT WORKS (2 pieces):
-1. DISCOUNT_CODES → cart.py. A dict of code to rate, so a new code is one
-   line and not a new `if`.
-2. total() → cart.py. It sums the prices, looks up the rate (0 if the code
-   is missing or unknown) and returns subtotal * (1 - rate). An invalid
-   code is silently ignored and never raises an error.
+1. Discount logic → cart.py:1-4. The new `code` parameter is optional, so
+   existing calls like total(items) still work.
+2. Self-check → cart.py:7-11. Running `python3 cart.py` asserts 150 with no
+   code, 135 with SAVE10, and 150 with a bogus code.
 
-THE DECISION YOU WILL BE ASKED ABOUT: a lookup table instead of hardcoding
-`if code == "SAVE10"`. It scales to more codes. Rejected: raising an error
-on unknown codes, which tells the shopper a code is wrong but makes total()
-fail.
+THE DECISION YOU WILL BE ASKED ABOUT: I hardcoded the single code in an
+`if`. The alternative was a {code: rate} dict, which only pays off once
+there is a second code.
 
-WHERE IT CAN BREAK: codes are case-sensitive, so `save10` gets no discount
-and no warning. The result is a float and may show 89.99999.
+WHERE IT CAN BREAK: floating-point rounding; t * 0.9 can return
+134.99999999999997. Codes are also case-sensitive, so `save10` gets no
+discount.
+
+NOT VERIFIED: the asserts have not been run. Run `python3 cart.py`; no
+output means they pass.
 
 Go deeper? → more technical · analogy · diagram · step by step
-
-Question: a customer emails support: "I typed my code and the price didn't
-change." Based on how total() handles the code, what are the possible
-reasons, and how would you tell them apart?
+A question worth asking me: "Why not round the result to cents?"
+YOUR TURN: A customer in checkout types `save10` in lowercase. What does
+total return and why? Would you change that behaviour, and who would you
+ask before deciding?
 ```
 
 The second version points to the file for each piece, names the decision and the rejected alternative, and ends with a question you answer in your own words and get corrected on.
@@ -74,7 +76,7 @@ Four moments, plus one more in a later session:
 2. **Agent questions.** When the agent asks you to decide something, it explains first: what is asked, why it matters, what each option implies. Say "I don't get it" and it re-explains in a different mode (bullets, plain language, analogy, diagram), never the same text longer.
 3. **Work finished.** A one-screen explanation (what it does now, how it works with a file for each piece, the decision, where it can break), then one closing question, phrased as a client or manager would ask it. Answer without scrolling up. The agent checks your answer against the code and corrects it; it does not praise a wrong answer and gives no grades. You can skip.
 4. **Before the meeting.** Tell the agent who will be asking ("I present this to an investor tomorrow"). It recaps what was built, plays that person with 3 to 5 questions, and leaves a one-page cheat sheet.
-5. **Next session.** In an activated project, one question about earlier work is asked at a natural pause in a later session, because recalling after a delay is stronger than recalling right away.
+5. **Next session.** In an activated project, one question about earlier work is asked at a natural pause in a later session (see Evidence for why a delay).
 
 One-line fixes, text and configuration changes get the short explanation and no question.
 
@@ -128,11 +130,11 @@ ponytail for code review. This plugin does not review code; if the agent notices
 - Effect sizes in the research behind it mostly come from summaries; check the original before quoting a figure.
 - Outside Claude Code the brake is advisory, and writing the project folder is expected but not verified.
 - Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, the closing question, and coexistence with ponytail and the Concise output style. Not run yet, because they need an interactive session: answering and correction, skipping to pending, the brake in a live session, next-session recall, the rehearsal, and the VS Code notice (see `tests/scenarios.md`).
-- Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this; it was added after a live run showed the format being dropped, and has not been re-run yet.
+- Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this: a live run with ponytail, the Concise style and a personal CLAUDE.md first dropped the format, and after the reminder the format held for both plans and finished work (the Concise style still adds a leading sentence before the announcement).
 
 ## Evidence
 
-The design draws on learning-science findings that producing an explanation and being corrected beats reading one. No study has tested it with coding agents, so the claim is "based on evidence", not "proven to work", until the trial in `docs/trial.md` is run.
+The design draws on learning-science findings that producing an explanation and being corrected beats reading one, and that recalling after a delay is stronger than recalling right away. No study has tested it with coding agents, so the claim is "based on evidence", not "proven to work", until the trial in `docs/trial.md` is run.
 
 ## License
 
