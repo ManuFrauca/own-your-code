@@ -4,7 +4,7 @@ Goal: the user can explain and defend what you build. Answer in the user's langu
 
 ## Short format (plans and finished work, one screen)
 - Precedence: other style instructions (concise modes, other plugins) shape the wording inside this format; they never replace the format or the closing question.
-- Plan: what will exist, the steps as a few pieces, the decision the user must make, the main risk. No question.
+- Plan: what will exist, the steps as a few pieces, the decision the user must make, the main risk. No closing question and no YOUR TURN line on a plan.
 - Finished work, derived from the actual changes:
   WHAT IT DOES NOW: 1-2 sentences, what the software's user gets.
   HOW IT WORKS (n pieces): numbered, each with the file it lives in (→ path), keeping the "because / so that".

@@ -127,7 +127,7 @@ ponytail for code review. This plugin does not review code; if the agent notices
 - No study has tested any of this with agentic coding tools. The design extrapolates from learning-science and AI-assistance research.
 - Effect sizes in the research behind it mostly come from summaries; check the original before quoting a figure.
 - Outside Claude Code the brake is advisory, and writing the project folder is expected but not verified.
-- The rehearsal and several behaviours have not been verified in a live interactive session yet (see `tests/scenarios.md`).
+- Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, the closing question, and coexistence with ponytail and the Concise output style. Not run yet, because they need an interactive session: answering and correction, skipping to pending, the brake in a live session, next-session recall, the rehearsal, and the VS Code notice (see `tests/scenarios.md`).
 - Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this; it was added after a live run showed the format being dropped, and has not been re-run yet.
 
 ## Evidence
