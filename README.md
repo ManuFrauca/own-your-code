@@ -1,3 +1,15 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="own-your-code: understand what your agent builds, well enough to defend it" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-14213D?style=flat-square"></a>
+  <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-F2A93B?style=flat-square">
+  <img alt="Node 18+" src="https://img.shields.io/badge/node-%E2%89%A518-14213D?style=flat-square">
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-6A8E7F?style=flat-square">
+  <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-6A8E7F?style=flat-square">
+</p>
+
 # own-your-code
 
 A plugin that makes your coding agent explain what it builds in a way you can absorb, then checks that you can explain it yourself.
@@ -59,10 +71,10 @@ The second version points to the file for each piece, names the decision and the
 
 ## Install
 
-In Claude Code (the repository is not published yet; replace `<owner>` once it is):
+In Claude Code (the repository is not published yet; replace `ManuFrauca` once it is):
 
 ```
-/plugin marketplace add <owner>/own-your-code
+/plugin marketplace add ManuFrauca/own-your-code
 /plugin install own-your-code@own-your-code
 ```
 

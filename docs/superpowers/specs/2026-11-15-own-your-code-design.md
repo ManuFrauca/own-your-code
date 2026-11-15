@@ -26,7 +26,7 @@ Without re-reading the agent's explanation, the person can:
 3. **Locate** where it would break.
 4. For key decisions, **justify** the choice against the alternative that was rejected.
 
-Evidence basis: understanding comes from producing an explanation and being corrected, not from reading a clear one; reading mostly produces the feeling of understanding. See `~/reports/Ciencia de entender lo que construyes.md` (author's local research report). The task types above are evidence-backed; how many questions to ask and where to set the bar are our own judgment.
+Evidence basis: understanding comes from producing an explanation and being corrected, not from reading a clear one; reading mostly produces the feeling of understanding. The task types above are evidence-backed; how many questions to ask and where to set the bar are our own judgment.
 
 ## Goals
 

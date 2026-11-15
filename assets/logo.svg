@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="t">
+  <title id="t">own-your-code logo: an open book with a spark of understanding above it</title>
+  <rect width="128" height="128" rx="28" fill="#14213D"/>
+  <!-- spark: the moment it clicks -->
+  <path d="M64 13 L67.6 23.4 L78 27 L67.6 30.6 L64 41 L60.4 30.6 L50 27 L60.4 23.4 Z" fill="#F2A93B"/>
+  <!-- open book -->
+  <path d="M64 50 C53 43 38 41 22 45 L22 97 C38 93 53 95 64 102 Z" fill="#FBF6EC"/>
+  <path d="M64 50 C75 43 90 41 106 45 L106 97 C90 93 75 95 64 102 Z" fill="#EADFC8"/>
+  <!-- left page: prose -->
+  <g stroke="#14213D" stroke-opacity=".35" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M31 56 C40 54 48 54 55 57"/>
+    <path d="M31 66 C40 64 48 64 55 67"/>
+    <path d="M31 76 C38 74.5 43 74.5 48 76"/>
+  </g>
+  <!-- right page: code -->
+  <g stroke="#14213D" stroke-opacity=".55" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M80 60 L74 68 L80 76"/>
+    <path d="M90 60 L96 68 L90 76"/>
+  </g>
+</svg>

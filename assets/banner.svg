@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" role="img" aria-labelledby="t">
+  <title id="t">own-your-code — understand what your agent builds, well enough to defend it</title>
+  <defs>
+    <radialGradient id="glow" cx="210" cy="150" r="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2A93B" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#F2A93B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="360" rx="24" fill="#14213D"/>
+  <rect width="1280" height="360" rx="24" fill="url(#glow)"/>
+
+  <!-- mark -->
+  <g transform="translate(110 76) scale(1.6)">
+    <path d="M64 13 L67.6 23.4 L78 27 L67.6 30.6 L64 41 L60.4 30.6 L50 27 L60.4 23.4 Z" fill="#F2A93B"/>
+    <path d="M64 50 C53 43 38 41 22 45 L22 97 C38 93 53 95 64 102 Z" fill="#FBF6EC"/>
+    <path d="M64 50 C75 43 90 41 106 45 L106 97 C90 93 75 95 64 102 Z" fill="#EADFC8"/>
+    <g stroke="#14213D" stroke-opacity=".35" stroke-width="3" stroke-linecap="round" fill="none">
+      <path d="M31 56 C40 54 48 54 55 57"/>
+      <path d="M31 66 C40 64 48 64 55 67"/>
+      <path d="M31 76 C38 74.5 43 74.5 48 76"/>
+    </g>
+    <g stroke="#14213D" stroke-opacity=".55" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M80 60 L74 68 L80 76"/>
+      <path d="M90 60 L96 68 L90 76"/>
+    </g>
+  </g>
+
+  <!-- wordmark -->
+  <text x="430" y="168" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="72" font-weight="700" fill="#FBF6EC" letter-spacing="-1">own-your-<tspan fill="#F2A93B">code</tspan></text>
+  <text x="432" y="222" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" fill="#C9D3E3">Understand what your agent builds — well enough to defend it.</text>
+  <text x="432" y="272" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#8FA0BA" letter-spacing="1.5">SHORT EXPLANATIONS · ONE QUESTION · A BRAKE BEFORE YOU SHIP</text>
+</svg>
