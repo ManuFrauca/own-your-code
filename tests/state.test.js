@@ -184,3 +184,58 @@ test('findProject: own-uid folder passes; foreign owner predicate', () => {
   assert.equal(s.isForeignOwned({ uid: 0 }, 1000), true)
   assert.equal(s.isForeignOwned({ uid: 5 }, undefined), false)
 })
+
+// init is authoritative: config, ignore state and reported value follow the flag of the last run.
+const { execFileSync: git } = require('child_process')
+const gitRepo = () => { const r = tmp(); git('git', ['init', '-q'], { cwd: r }); return r }
+const cfg = r => JSON.parse(fs.readFileSync(path.join(r, '.own-your-code', 'config.json'), 'utf8'))
+const exclude = r => fs.readFileSync(path.join(r, '.git', 'info', 'exclude'), 'utf8')
+const status = r => git('git', ['status', '--porcelain', '-uall'], { cwd: r, encoding: 'utf8' })
+const igOf = r => fs.readFileSync(path.join(r, '.own-your-code', '.gitignore'), 'utf8')
+
+test('init local then shared switches everything and keeps other exclude lines', () => {
+  const r = gitRepo(); fs.appendFileSync(path.join(r, '.git', 'info', 'exclude'), 'keep-me\n')
+  assert.equal(s.init(r, { shared: false }), 'git-exclude')
+  assert.equal(status(r).includes('.own-your-code'), false)
+  assert.equal(s.init(r, { shared: true }), 'shared')
+  assert.equal(cfg(r).shared, true)
+  assert.equal(exclude(r).split('\n').includes('.own-your-code/'), false)
+  assert.ok(exclude(r).split('\n').includes('keep-me'))
+  assert.equal(igOf(r), 'cheatsheets/\n')
+  assert.match(status(r), /\.own-your-code\//)
+  assert.equal(s.init(r, { shared: false }), 'git-exclude')
+  assert.equal(cfg(r).shared, false)
+  assert.equal(status(r).includes('.own-your-code'), false)
+  assert.ok(exclude(r).split('\n').includes('keep-me'))
+})
+test('init shared then local adds the exclude line and sets shared false, gate preserved', () => {
+  const r = gitRepo(); s.init(r, { shared: true })
+  const f = path.join(r, '.own-your-code', 'config.json')
+  fs.writeFileSync(f, JSON.stringify({ gate: 'warn', deployCommands: ['make ship'], shared: true }))
+  assert.equal(s.init(r, { shared: false }), 'git-exclude')
+  assert.deepEqual(cfg(r), { gate: 'warn', deployCommands: ['make ship'], shared: false })
+  assert.equal(s.init(r, { shared: false }), 'git-exclude')
+  assert.equal(exclude(r).split('\n').filter(l => l === '.own-your-code/').length, 1)
+})
+test('init local without git, then git init and shared: private files become visible, config consistent', () => {
+  const r = tmp(); assert.equal(s.init(r, { shared: false }), 'self-ignore')
+  assert.equal(igOf(r), '*\n')
+  git('git', ['init', '-q'], { cwd: r })
+  assert.equal(s.init(r, { shared: true }), 'shared')
+  assert.equal(cfg(r).shared, true); assert.equal(igOf(r), 'cheatsheets/\n')
+  assert.match(status(r), /items\.jsonl/)
+})
+test('init re-run with the same choice changes nothing', () => {
+  for (const shared of [true, false]) {
+    const r = gitRepo(); const first = s.init(r, { shared })
+    const f = path.join(r, '.own-your-code', 'config.json'), before = fs.statSync(f).ino
+    assert.equal(s.init(r, { shared }), first)
+    assert.equal(fs.statSync(f).ino, before); assert.equal(cfg(r).shared, shared)
+  }
+})
+test('init shared with a symlinked exclude stays local', () => {
+  const r = gitRepo(); const ex = path.join(r, '.git', 'info', 'exclude'), real = path.join(tmp(), 'x')
+  fs.writeFileSync(real, '.own-your-code/\n'); fs.rmSync(ex, { force: true }); fs.symlinkSync(real, ex)
+  assert.equal(s.init(r, { shared: true }), 'self-ignore')
+  assert.equal(cfg(r).shared, false); assert.equal(fs.readFileSync(real, 'utf8'), '.own-your-code/\n')
+})
