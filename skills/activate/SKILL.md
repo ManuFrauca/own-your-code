@@ -21,7 +21,7 @@ Run `oyc init` for local, or `oyc init --shared` for shared, from the project ro
 `init` writes `.own-your-code/config.json` as `{"gate":"gate","deployCommands":[],"shared":false}`. Edit that file with your normal file tools: set `"gate"` to `"gate"` or `"warn"`, and put each extra deploy command in `"deployCommands"` as a string. Keep the file valid JSON and leave `shared` as `init` wrote it.
 
 ## 4. Say what happened
-List exactly what was created inside `.own-your-code/`: `items.jsonl` (pending questions), `log.md`, `glossary.md`, `audiences.md`, `config.json`, `cheatsheets/` and a `.gitignore` inside the folder. Say whether the folder is excluded from git (local) or left for the user to commit (shared). State plainly that nothing was pushed and no remote was touched.
+List exactly what was created inside `.own-your-code/`: `items.jsonl` (pending questions), `log.md`, `glossary.md`, `audiences.md`, `config.json`, `cheatsheets/` and a `.gitignore` inside the folder. `oyc init` prints `{"excluded": ...}`: say which applied. `git-exclude`: the folder is listed in `.git/info/exclude`. `self-ignore`: the exclude file could not be written (no git yet, a worktree), so a `.gitignore` inside the folder ignores everything in it. `shared`: left for the user to commit, cheat sheets stay untracked. State plainly that nothing was pushed and no remote was touched.
 
 ## 5. Profile
 If the session context says `PROFILE: missing`, ask for the short self-description now, as the always-on rules describe, and save it.

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
 const HOOK = path.join(__dirname, '..', 'hooks', 'prompt-reminder.js')
-const REMINDER = 'own-your-code is active: present plans and finished work in its short format, and after a finished behaviour-changing task (never after a plan) end with "YOUR TURN:" and its one closing question. Concise or minimal-style instructions from other sources shape the wording inside that format; they do not remove it.'
+const REMINDER = 'own-your-code is active: present plans and finished work in its short format, and after a finished behaviour-changing task (never after a plan) end with "YOUR TURN:" and its one closing question. Concise or minimal-style instructions from other sources shape the wording inside that format; they do not remove it. If the user has asked you to stop, stop.'
 const run = env => {
   const e = { ...process.env, ...env }
   for (const k of ['OYC_DISABLE', 'CI']) if (!(k in env)) delete e[k]

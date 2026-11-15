@@ -20,7 +20,7 @@ Group the items by the piece of work they touch and write as many questions as t
 - Once corrected, run `oyc clear <id>` for every item the question covered, and add `--weak` if the answer was wrong or incomplete, so the rehearsal starts with it.
 
 ## 4. If the user wants to ship anyway
-Skipping is always allowed. When they say so explicitly, run `oyc skip-open --reason "<their reason, in a few words>"`. It covers the items open right now and records the date. Do not argue or ask twice. Then continue with what they were doing; it is their call, and the skipped topics stay flagged for rehearsal.
+Skipping is always allowed. When they say so explicitly, run `oyc skip-open --reason '<their reason, in a few words>'`, in single quotes, as plain text with no backticks, `$` or quote characters (the shell would run them). It covers the items open right now and records the date. Do not argue or ask twice. Then continue with what they were doing; it is their call, and the skipped topics stay flagged for rehearsal.
 
 ## 5. Close
 Say how many items are cleared, how many were marked weak and whether any remain open. Report counts in a sentence ("3 of the 4 are cleared"), never as a score.

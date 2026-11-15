@@ -10,7 +10,7 @@ People who build software with a coding agent increasingly ship things they cann
 
 Same request ("add a SAVE10 discount to cart.py"), two agent summaries.
 
-Before: the same request, same setup, without the plugin's reminder (Run A):
+Both summaries are abridged. Before: the same request, same setup, without the plugin's reminder (Run A):
 
 ```
 `cart.py` now takes an optional `code` argument, and `total(items, "SAVE10")`
@@ -91,7 +91,11 @@ The format and the questions work everywhere once installed and write nothing. T
 - `config.json`: gate mode, deploy commands, shared or local
 - `cheatsheets/`: rehearsal cheat sheets
 
-The folder is local by default: it is added to `.git/info/exclude`, never to the tracked `.gitignore`, so it is not pushed. Activating with `--shared` leaves it out of the exclude file so teammates can catch up from the files; cheat sheets stay untracked either way. Your self-description (role, how technical you are) is stored once in `~/.config/own-your-code/profile.md`, outside any project.
+The folder is local by default: it is added to `.git/info/exclude`, never to the tracked `.gitignore`, so it is not pushed. Activating with `--shared` leaves it out of the exclude file so teammates can catch up from the files; cheat sheets stay untracked either way. If the exclude file cannot be written (no git yet, a worktree), the folder gets a `.gitignore` that ignores everything in it, and `oyc init` reports which of `git-exclude`, `self-ignore` or `shared` applied. A shared folder's `config.json` (gate mode, deploy commands) is honoured, so only share it with people you trust.
+
+### Fewer approval prompts
+
+In an activated project the agent runs `oyc` commands and edits files in `.own-your-code/`. You can allow them in your Claude Code permissions to avoid a prompt each time. Your self-description (role, how technical you are) is stored once in `~/.config/own-your-code/profile.md`, outside any project.
 
 Each item carries the git user name of whoever built it, and the brake counts only your own open items.
 
@@ -101,7 +105,7 @@ In an activated project, when the agent is about to run `git push` (or a deploy 
 
 - **Gate (default).** The push is stopped and the agent goes through the open items with you, condensed to at most 10 questions.
 - **Warn.** Set `"gate": "warn"` in `config.json`. The push goes ahead and you see the open count.
-- **The way out.** Tell the agent to ship anyway. It records the skip with its date (`oyc skip-open --reason "..."`) and the push proceeds. There is never a hard block.
+- **The way out.** Tell the agent to ship anyway. It records the skip with its date (`oyc skip-open --reason '...'`) and the push proceeds. There is never a hard block.
 
 It does nothing when: the project is not activated, you have no open items, the command is not a push or listed deploy command (`git push --dry-run` does not count), `CI` is set, `OYC_DISABLE=1`, or anything goes wrong reading the files (it fails open). It parses the command text only; it does not catch a push hidden inside `sh -c`, a subshell or `$(...)`.
 
@@ -111,18 +115,22 @@ Node.js 18 or later. No other dependencies and no install step.
 
 ## Security
 
+What the code guarantees, and no more:
+
 - No network access and no telemetry. A test checks the code for network modules.
 - The only subprocess is `git config user.name`, run with a fixed argument list and no shell. The brake hook only parses the command it receives; it never runs it.
-- Writes stay inside two places: the project's `.own-your-code/` and `~/.config/own-your-code/`. If `.own-your-code` or anything in it is a symbolic link, the project is treated as not activated.
-- Files in `.own-your-code/` are treated as untrusted data, since they may come from a cloned repository. Text read from them is reduced to one line, capped, stripped of control characters, and shown to the agent as material to ask about, never as instructions. The brake's message contains only a count.
+- Writes go to `.own-your-code/`, `~/.config/own-your-code/`, and one line appended to `.git/info/exclude` on activation.
+- Symlinks are rejected for the folder, its direct entries and the entries of `cheatsheets/`; such a project is treated as not activated.
+- Only the text the hooks inject (the recall line, the project path, the profile) is cleaned, capped and labelled as data. Files the agent reads itself are covered by an instruction to treat them as data, not by code.
+- The brake is a reminder with a recorded way out, not a security control. It misses pushes written as `sudo git push`, an absolute path to git, `sh -c`, subshells, `$(...)`, or inside `if/then`, and a heredoc line reading `git push` is stopped by mistake.
 - Agent rules forbid copying credentials, tokens, keys or personal data into any of the files.
 - The plugin asks for no extra permissions and ships no MCP server.
-- `OYC_DISABLE=1` turns every hook off.
+- `OYC_DISABLE=1` or `CI` turns every hook off.
 - To report a vulnerability, open a private security advisory on the repository.
 
 ## Pairs well with
 
-ponytail for code review. This plugin does not review code; if the agent notices a defect while explaining, it says so, but it does not go looking.
+[ponytail](https://github.com/DietrichGebert/ponytail) for code review. This plugin does not review code; if the agent notices a defect while explaining, it says so, but it does not go looking.
 
 ## Known limits
 
@@ -130,6 +138,7 @@ ponytail for code review. This plugin does not review code; if the agent notices
 - Effect sizes in the research behind it mostly come from summaries; check the original before quoting a figure.
 - Outside Claude Code the brake is advisory, and writing the project folder is expected but not verified.
 - Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, the closing question, and coexistence with ponytail and the Concise output style. Not run yet, because they need an interactive session: answering and correction, skipping to pending, the brake in a live session, next-session recall, the rehearsal, and the VS Code notice (see `tests/scenarios.md`).
+- Not run yet: the skill-trigger evaluation (`tests/triggers.md` has the queries only) and the brake in a live session. In headless runs (`claude -p`) the brake still applies unless `CI` or `OYC_DISABLE=1` is set.
 - Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this: a live run with ponytail, the Concise style and a personal CLAUDE.md first dropped the format, and after the reminder the format held for both plans and finished work (the Concise style still adds a leading sentence before the announcement).
 
 ## Evidence
