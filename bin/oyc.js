@@ -26,11 +26,12 @@ const mineOrFail = id => { const it = s.readItems(root).find(i => i.id === id); 
 
 if (cmd === 'init') {
   const root = process.cwd()
-  try { s.init(root, { shared: !!flags.shared }) } catch (e) {
+  let excluded
+  try { excluded = s.init(root, { shared: !!flags.shared }) } catch (e) {
     if (/symbolic link/.test(e.message)) fail('refusing to use .own-your-code: symbolic link found')
     throw e
   }
-  out({ root, shared: !!flags.shared })
+  out({ root, shared: !!flags.shared, excluded })
   process.exit(0)
 }
 if (!['add', 'clear', 'skip-open', 'recalled', 'status', 'list'].includes(cmd)) fail('usage: oyc init|add|clear|skip-open|recalled|status|list')

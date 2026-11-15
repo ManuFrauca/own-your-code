@@ -50,7 +50,7 @@ function main() {
   if (!n) return
   if (cfg.gate === 'warn') return console.log(JSON.stringify({ systemMessage: `own-your-code: ${n} open understanding item(s). Shipping anyway.` }))
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
-    permissionDecisionReason: `own-your-code: ${n} open understanding item(s) for this work. Go through them with the user now (pending skill, at most 10 questions). If the user explicitly says to ship anyway, run \`oyc skip-open --reason "<their words>"\` and retry.` } }))
+    permissionDecisionReason: `own-your-code: ${n} open understanding item(s) for this work. Go through them with the user now (pending skill, at most 10 questions). If the user explicitly says to ship anyway, run \`oyc skip-open --reason '<their words>'\` as plain text with no backticks, $ or quote characters, and retry.` } }))
 }
 
 if (require.main === module) { try { main() } catch {} process.exit(0) }

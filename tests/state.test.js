@@ -123,3 +123,64 @@ test('readItems drops items with a bad id or empty date', () => {
   const root = project(); write(root, [line({ date: '' }), line({ id: 'zz' }), line({ id: 'dddddddd' })])
   assert.deepEqual(s.readItems(root).map(i => i.id), ['dddddddd'])
 })
+
+// --- final review hardening ---
+const { execFileSync } = require('child_process')
+test('gitUser returns the configured name for a repo and unknown outside git', () => {
+  const root = tmp(); execFileSync('git', ['init', '-q'], { cwd: root })
+  execFileSync('git', ['config', 'user.name', 'Zoe Test'], { cwd: root })
+  assert.equal(s.gitUser(root), 'Zoe Test')
+  const set = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+  const saved = Object.fromEntries(Object.keys(set).map(k => [k, process.env[k]]))
+  Object.assign(process.env, set)
+  try { assert.equal(s.gitUser(tmp()), 'unknown') } finally { for (const k in saved) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
+})
+test('a symlink inside cheatsheets/ makes findProject null and init throw', () => {
+  const root = project(); const cs = path.join(root, '.own-your-code', 'cheatsheets'); fs.mkdirSync(cs)
+  fs.symlinkSync(tmp(), path.join(cs, 'x.md'))
+  assert.equal(s.findProject(root), null)
+  assert.throws(() => s.init(root, { shared: true }))
+})
+test('init local: exclude entry and cheatsheets/ in .gitignore', () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, '.git'))
+  assert.equal(s.init(root, { shared: false }), 'git-exclude')
+  assert.equal(fs.readFileSync(path.join(root, '.own-your-code', '.gitignore'), 'utf8'), 'cheatsheets/\n')
+})
+test('init local with .git as a file: the folder ignores itself', () => {
+  const root = tmp(); fs.writeFileSync(path.join(root, '.git'), 'gitdir: /x')
+  assert.equal(s.init(root, { shared: false }), 'self-ignore')
+  assert.equal(fs.readFileSync(path.join(root, '.own-your-code', '.gitignore'), 'utf8'), '*\n')
+})
+test('init local without git, or with a symlinked exclude: self-ignore', () => {
+  assert.equal(s.init(tmp(), { shared: false }), 'self-ignore')
+  const root = tmp(); fs.mkdirSync(path.join(root, '.git/info'), { recursive: true })
+  fs.symlinkSync(path.join(tmp(), 'v'), path.join(root, '.git/info/exclude'))
+  assert.equal(s.init(root, { shared: false }), 'self-ignore')
+})
+test('init --shared: cheatsheets/ only', () => {
+  const root = tmp(); assert.equal(s.init(root, { shared: true }), 'shared')
+  assert.equal(fs.readFileSync(path.join(root, '.own-your-code', '.gitignore'), 'utf8'), 'cheatsheets/\n')
+})
+test('readConfig ignores a config over 64 KB', () => {
+  const root = project()
+  fs.writeFileSync(path.join(root, '.own-your-code', 'config.json'), JSON.stringify({ gate: 'warn', pad: 'x'.repeat(70000) }))
+  assert.equal(s.readConfig(root).gate, 'gate')
+})
+test('readConfig keeps at most 20 non-empty deploy commands of at most 200 chars', () => {
+  const root = project()
+  const cmds = ['  ', 'x'.repeat(201), 5, ' ok ', ...Array.from({ length: 30 }, (_, i) => 'c' + i)]
+  fs.writeFileSync(path.join(root, '.own-your-code', 'config.json'), JSON.stringify({ deployCommands: cmds }))
+  const d = s.readConfig(root).deployCommands
+  assert.equal(d.length, 20); assert.equal(d[0], 'ok')
+})
+test('readItems ignores an items file over 5 MB', () => {
+  const root = project()
+  fs.writeFileSync(itemsPath(root), (line() + '\n').repeat(Math.ceil(5.1e6 / (line().length + 1))))
+  assert.deepEqual(s.readItems(root), [])
+})
+test('findProject: own-uid folder passes; foreign owner predicate', () => {
+  assert.equal(s.findProject(project()) !== null, true)
+  assert.equal(s.isForeignOwned({ uid: 1000 }, 1000), false)
+  assert.equal(s.isForeignOwned({ uid: 0 }, 1000), true)
+  assert.equal(s.isForeignOwned({ uid: 5 }, undefined), false)
+})

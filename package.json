@@ -1,5 +1,6 @@
 {
   "name": "own-your-code",
+  "private": true,
   "version": "0.1.0",
   "description": "Claude Code plugin that keeps you the owner of the code you ship.",
   "type": "commonjs",

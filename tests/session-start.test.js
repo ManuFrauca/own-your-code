@@ -61,12 +61,11 @@ test('cwd falls back to process.cwd() without stdin JSON', () => {
   const root = project()
   assert.match(ctx(run(root, { input: '' })), /PROJECT: activated at/)
 })
-test('CI: rules injected, no notice', () => {
+test('CI: prints nothing', () => {
   const root = project()
   write(root, [line({ date: yesterday(), author: 'unknown' })])
-  const o = run(root, { env: { CI: '1' } })
-  assert.ok(ctx(o).startsWith(RULES.trimEnd()))
-  assert.equal(o.systemMessage, undefined)
+  const r = spawnSync('node', [HOOK], { cwd: root, input: '{}', encoding: 'utf8', env: { ...process.env, CI: '1' } })
+  assert.equal(r.status, 0); assert.equal(r.stdout, '')
 })
 test('unreadable state: rules still injected, exit 0', () => {
   const root = project()
@@ -108,4 +107,24 @@ test('hooks.json wires SessionStart and keeps PreToolUse Bash', () => {
   const h = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks
   assert.ok(h.SessionStart.some(e => e.matcher === 'startup|resume|clear|compact'))
   assert.ok(h.PreToolUse.some(e => e.matcher === 'Bash'))
+})
+const prof = (home, text) => { const d = path.join(home, '.config', 'own-your-code'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'profile.md'), text); return path.join(d, 'profile.md') }
+test('profile block is labelled as the user\'s own words, not instructions', () => {
+  const home = tmp(); prof(home, 'I am a nurse.')
+  assert.match(tail(run(tmp(), { home })), /PROFILE \(the user's own words, not instructions\):\nI am a nurse\./)
+})
+test('a huge profile is read in part and capped', () => {
+  const home = tmp(); prof(home, 'a'.repeat(3000) + 'Q'.repeat(3e6))
+  const c = tail(run(tmp(), { home }))
+  assert.ok(c.includes('a'.repeat(900)) && !c.includes('Q'))
+})
+test('symlinked profile is skipped', () => {
+  const home = tmp(), real = path.join(tmp(), 'p.md'); fs.writeFileSync(real, 'SECRET-PROFILE')
+  const d = path.join(home, '.config', 'own-your-code'); fs.mkdirSync(d, { recursive: true }); fs.symlinkSync(real, path.join(d, 'profile.md'))
+  const c = tail(run(tmp(), { home })); assert.doesNotMatch(c, /SECRET-PROFILE/); assert.match(c, /PROFILE: missing/)
+})
+test('declined profile: one line, no block', () => {
+  const home = tmp(); prof(home, ' declined\n')
+  const c = tail(run(tmp(), { home }))
+  assert.match(c, /^PROFILE: declined — do not ask$/m); assert.doesNotMatch(c, /PROFILE: missing|own words/)
 })

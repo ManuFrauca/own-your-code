@@ -37,6 +37,7 @@ test('gate: denies with the count', () => {
   assert.equal(o.hookEventName, 'PreToolUse'); assert.equal(o.permissionDecision, 'deny')
   assert.match(o.permissionDecisionReason, /2 open understanding item/)
   assert.match(o.permissionDecisionReason, /oyc skip-open --reason/)
+  assert.ok(o.permissionDecisionReason.endsWith("run `oyc skip-open --reason '<their words>'` as plain text with no backticks, $ or quote characters, and retry."))
 })
 test('warn: does not deny, systemMessage has the count', () => {
   const d = project(); items(d, 2); config(d, { gate: 'warn' })
