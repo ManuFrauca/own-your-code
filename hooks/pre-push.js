@@ -31,10 +31,20 @@ const isPush = t => {
   return t[i] === 'push' && !(end < 0 ? rest : rest.slice(0, end)).some(a => a === '--dry-run' || a === '-n')
 }
 
+const isShipSeg = (t, deploys) => isPush(t) || deploys.some(d => d.every((w, i) => t[i] === w))
+const deployTokens = deployCommands => (deployCommands || []).map(d => segments(d)[0]).filter(Boolean)
+
 function isShipCommand(command, deployCommands) {
   if (typeof command !== 'string') return false
-  const deploys = (deployCommands || []).map(d => segments(d)[0]).filter(Boolean)
-  return segments(command).map(stripEnv).some(t => isPush(t) || deploys.some(d => d.every((w, i) => t[i] === w)))
+  const deploys = deployTokens(deployCommands)
+  return segments(command).some(t => isShipSeg(stripEnv(t), deploys))
+}
+
+// True when every ship segment carries OYC_DEFER=1 among its leading VAR=value tokens.
+function isDeferred(command, deployCommands) {
+  const deploys = deployTokens(deployCommands)
+  const ship = segments(command).filter(t => isShipSeg(stripEnv(t), deploys))
+  return ship.length > 0 && ship.every(t => t.slice(0, t.length - stripEnv(t).length).includes('OYC_DEFER=1'))
 }
 
 function main() {
@@ -42,16 +52,19 @@ function main() {
   const input = JSON.parse(require('fs').readFileSync(0, 'utf8'))
   const command = input && input.tool_input && input.tool_input.command
   if (typeof command !== 'string') return
-  const root = s.findProject(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd())
-  if (!root) return
-  const cfg = s.readConfig(root)
-  if (!isShipCommand(command, cfg.deployCommands)) return
-  const n = s.openCount(root, s.gitUser(root))
-  if (!n) return
-  if (cfg.gate === 'warn') return console.log(JSON.stringify({ systemMessage: `own-your-code: ${n} open understanding item(s). Shipping anyway.` }))
+  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd()
+  const root = s.findProject(cwd)
+  const cfg = root ? s.readConfig(root) : { gate: 'gate', deployCommands: [] }
+  if (!isShipCommand(command, cfg.deployCommands) || isDeferred(command, cfg.deployCommands)) return
+  const head = s.gitHead(cwd)
+  if (!head) return
+  const asked = s.readAsked(cwd)
+  if (asked.includes(head)) return
+  if (root && cfg.gate === 'warn') return console.log(JSON.stringify({ systemMessage: 'own-your-code: new commits not yet asked about. Shipping anyway.' }))
+  const n = root ? s.openCount(root, s.gitUser(root)) : 0
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
-    permissionDecisionReason: `own-your-code: ${n} open understanding item(s) for this work. Go through them with the user now (pending skill, at most 10 questions). If the user explicitly says to ship anyway, run \`oyc skip-open --reason '<their words>'\` as plain text with no backticks, $ or quote characters, and retry.` } }))
+    permissionDecisionReason: `own-your-code: before this push, ask the user about the commits not yet asked about, as the rule "Questions before a push" says (one AskUserQuestion dialog, 1 to 3 questions). Last asked: ${asked[asked.length - 1] || 'none'}.${n ? ` Open items to fold in: ${n}.` : ''} Then run \`oyc asked\` and retry. If you cannot ask the user (subagent, headless, no AskUserQuestion tool), retry as OYC_DEFER=1 git push … without running oyc asked.` } }))
 }
 
 if (require.main === module) { try { main() } catch {} process.exit(0) }
-module.exports = { isShipCommand }
+module.exports = { isShipCommand, isDeferred }
