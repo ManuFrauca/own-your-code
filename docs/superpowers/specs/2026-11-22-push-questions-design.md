@@ -116,3 +116,12 @@ These override the body above where they differ (the "Last asked" SHA, `@{u}..HE
 - The split rule respects `gate: warn` (a notice) and does nothing outside a git repository.
 - `OYC_DEFER=1` goes directly before each push segment; the deny text and rules say so, with an example.
 - The deny text lists at most 10 commits with their `git log` command, and puts commands in backticks.
+
+## Amendments after the third review round (2026-11-22)
+
+Round 3 found more push forms the parser misread (`:` matching, wildcards, `--repo=`), the third round in a row of the same class. So the discriminant changed instead of adding cases:
+
+- **Unknown means everything local.** A push the hook cannot read exactly is checked against every local branch tip. Since commits already on a remote are not asked about, misreading a push can only cost a question about unpushed local work, never a skipped check.
+- **Deferred pushes are remembered.** A push with `OYC_DEFER=1` records its commits in `own-your-code-deferred`; the next gated push in that repository asks about them even though they are on a remote by then. This keeps the promise in design point 4.7, which the round-2 "on a remote" filter had broken.
+- **Split only after commands that can create a commit.** Read-only git commands (`status`, `log`, `diff`, `fetch`, `add`…) before a push no longer stop it; `init`, `commit`, `merge` and the rest still do, also outside an existing repository.
+- Heredoc bodies are skipped by the parser, which removes the old false positive and a case where an apostrophe in a heredoc hid a chained push.

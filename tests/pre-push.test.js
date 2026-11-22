@@ -368,7 +368,6 @@ test('a deployCommands entry with a VAR=value prefix matches the same command', 
   assert.equal(isShipCommand('NODE_ENV=prod npm run deploy', ['NODE_ENV=prod npm run deploy']), true)
 })
 // Brief expected [':'] -> ['--branches'], but there ':' is the repository operand (as in git), so the code gives HEAD.
-test("pushRevs([':']) is every branch", { todo: true }, () => assert.deepEqual(pushRevs([':']), ['--branches']))
 test('a comment stops at the newline; a herestring does not swallow the next line', () => {
   assert.equal(tg('echo x # note\ngit push').list.length, 1)
   assert.equal(tg('cat <<< hello\ngit push').list.length, 1)
