@@ -320,3 +320,11 @@ test('commitOf peels an annotated tag; branchTips excludes tags; tagTargets peel
   assert.deepEqual(s.branchTips(d), [c2])
   assert.deepEqual(s.tagTargets(d).sort(), [c1, c2].sort())
 })
+
+test('markDeferred refuses a symlinked deferred file; readDeferred returns [] for it', () => {
+  const d = repo(), f = path.join(path.dirname(s.askedPath(d)), 'own-your-code-deferred'), real = path.join(tmp(), 'x'), sha = g(d, 'rev-parse', 'HEAD')
+  fs.writeFileSync(real, sha + '\n'); fs.symlinkSync(real, f)
+  assert.deepEqual(s.readDeferred(d), [])
+  assert.throws(() => s.markDeferred(d, [sha]), /symbolic link/)
+  assert.equal(fs.readFileSync(real, 'utf8'), sha + '\n')
+})

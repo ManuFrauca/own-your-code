@@ -1,6 +1,9 @@
 const fs = require('fs'), os = require('os'), path = require('path')
 const { execFileSync } = require('child_process')
-exports.tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'oyc-')))
+// All temp dirs live under one per-process parent, removed on exit so test runs leave nothing behind.
+const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'oyc-run-')))
+process.on('exit', () => fs.rmSync(parent, { recursive: true, force: true }))
+exports.tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(parent, 'oyc-')))
 exports.project = () => {
   const root = exports.tmp()
   fs.mkdirSync(path.join(root, '.own-your-code'))

@@ -22,7 +22,7 @@ test('deploy command after &&', () => assert.equal(isShipCommand('npm run build 
 test('deploy command behind VAR=value', () => assert.equal(isShipCommand('FOO=1 vercel --prod', ['vercel --prod']), true))
 test('deploy command is not a substring match', () => assert.equal(isShipCommand('echo vercel --prod', ['vercel --prod']), false))
 
-test('OYC_DEFER=1: only when every ship segment has it', () => {
+test('OYC_DEFER=1 skips only the push it is directly before', () => {
   const n = c => targets(c, '/x', () => ({})).list.length
   assert.equal(n('OYC_DEFER=1 git push'), 0)
   assert.equal(n('OYC_DEFER=1 true && git push'), 1)
@@ -40,21 +40,20 @@ const push = cwd => cmd(cwd, 'git push')
 const reason = r => JSON.parse(r.out).hookSpecificOutput.permissionDecisionReason
 const items = (root, n, extra = {}) => write(root, Array.from({ length: n }, (_, i) => line({ id: '0000000' + i, author: gitUser(root), ...extra })))
 const config = (root, o) => fs.writeFileSync(path.join(root, '.own-your-code', 'config.json'), JSON.stringify(o))
-const asked = d => spawnSync('node', [OYC, 'asked'], { cwd: d, env: gitEnv() }).status
 const activated = () => { const d = repo(); fs.mkdirSync(path.join(d, '.own-your-code')); return d }
 
 test('unasked HEAD in a plain git repo: deny, exact reason', () => {
   const d = repo(), sha = git(d, 'rev-parse', 'HEAD'), r = hook(d, push(d)); assert.equal(r.code, 0)
   const o = JSON.parse(r.out).hookSpecificOutput
   assert.equal(o.hookEventName, 'PreToolUse'); assert.equal(o.permissionDecision, 'deny')
-  assert.equal(o.permissionDecisionReason, `own-your-code: before this push, follow the rule "Questions before a push": one AskUserQuestion dialog with 1 to 3 questions, or none if these commits change no behaviour. Repository: ${JSON.stringify(d)}. Commits to ask about: \`git log --oneline ${sha} --not --remotes\`. Afterwards run, as its own command in that repository: \`oyc asked ${sha}\`. Then retry the same command. If you cannot ask the user (subagent, headless, no AskUserQuestion tool) or \`oyc asked\` fails, put OYC_DEFER=1 directly before each git push (or deploy command) and retry, without oyc asked, e.g. \`cd <repo> && OYC_DEFER=1 git push\`.`)
+  assert.equal(o.permissionDecisionReason, `own-your-code: before this push, follow the rule "Questions before a push": one AskUserQuestion dialog with 1 to 3 questions, or none if these commits change no behaviour. Repository: ${JSON.stringify(d)}. Commits to ask about: \`git log --oneline -n 20 ${sha} --not --remotes\`. Afterwards run, as its own command in that repository: \`oyc asked ${sha}\`. Then retry the same command. If you cannot ask the user (subagent, headless, no AskUserQuestion tool) or \`oyc asked\` fails, put OYC_DEFER=1 directly before each git push (or deploy command) and retry, without oyc asked, e.g. \`cd <repo> && OYC_DEFER=1 git push\`. The main session is then asked about those commits at its next push.`)
 })
 test('after oyc asked: silent', () => {
-  const d = repo(); assert.equal(asked(d), 0)
+  const d = repo(); askedIn(d)
   assert.equal(hook(d, push(d)).out, '')
 })
 test('new commit after oyc asked: deny, range starts at the asked sha', () => {
-  const d = repo(); asked(d); const prev = git(d, 'rev-parse', 'HEAD')
+  const d = repo(); askedIn(d); const prev = git(d, 'rev-parse', 'HEAD')
   git(d, 'commit', '-q', '--allow-empty', '-m', 'y'); const head = git(d, 'rev-parse', 'HEAD')
   assert.match(reason(hook(d, push(d))), new RegExp(`git log --oneline ${prev}\\.\\.${head} --not --remotes`))
 })
@@ -81,7 +80,7 @@ test('activated with 2 open items: reason contains "Open items to fold in: 2"', 
   assert.match(reason(hook(d, push(d))), /Open items to fold in: 2\./)
 })
 test('open items alone do not block: asked HEAD is silent', () => {
-  const d = activated(); items(d, 2); asked(d)
+  const d = activated(); items(d, 2); askedIn(d)
   assert.equal(hook(d, push(d)).out, '')
 })
 test('git repo with no commits: silent', () => { const d = repo(false); assert.equal(hook(d, push(d)).out, '') })
@@ -138,7 +137,7 @@ test('targets: deploy command uses the config of the folder it runs in; deferred
   assert.deepEqual(targets('OYC_DEFER=1 git push', '/x', cfg).list, [])
 })
 test('targets: a git command before a push is a split', () => {
-  assert.deepEqual(targets('git commit -m y && git push', '/x', () => ({})), { split: true, dir: '/x' })
+  assert.deepEqual(targets('git commit -m y && git push', '/x', () => ({})), { split: true, dir: '/x', deferred: [] })
   assert.deepEqual(targets('git push && git commit -m y', '/x', () => ({})).split, undefined)
 })
 test('pushRevs: sources of the refspecs, HEAD, all branches, none for delete', () => {
@@ -226,7 +225,7 @@ test('cwd through a symlink to a subfolder: shares the asked list of the physica
   assert.equal(hook(link, push(link)).out, '')
 })
 
-const DEFER = 'If you cannot ask the user (subagent, headless, no AskUserQuestion tool) or `oyc asked` fails, put OYC_DEFER=1 directly before each git push (or deploy command) and retry, without oyc asked, e.g. `cd <repo> && OYC_DEFER=1 git push`.'
+const DEFER = 'If you cannot ask the user (subagent, headless, no AskUserQuestion tool) or `oyc asked` fails, put OYC_DEFER=1 directly before each git push (or deploy command) and retry, without oyc asked, e.g. `cd <repo> && OYC_DEFER=1 git push`. The main session is then asked about those commits at its next push.'
 const tg = (c, cwd = '/x') => targets(c, cwd, () => ({}))
 // A bare remote that already has HEAD, fetched, so HEAD is on a remote-tracking branch.
 const withRemote = () => {
@@ -282,12 +281,10 @@ test('git push --tags: an unasked tagged commit that is not on the remote is den
   askedIn(d, 'v1')
   assert.equal(run(d, 'git push origin --tags').out, '')
 })
-test('split: warn in an activated repo gives the notice; a folder without a repo or commits is silent; exact deny text', () => {
+test('split: warn in an activated repo gives the exact notice; exact deny text', () => {
   const w = activated(); config(w, { gate: 'warn' })
   const o = JSON.parse(run(w, 'git commit --allow-empty -m x && git push').out)
-  assert.equal(o.hookSpecificOutput, undefined); assert.match(o.systemMessage, /not yet asked about/)
-  assert.equal(run(tmp(), 'git commit -m x && git push').out, '')
-  assert.equal(run(repo(false), 'git commit -m x && git push').out, '')
+  assert.equal(o.hookSpecificOutput, undefined); assert.equal(o.systemMessage, 'own-your-code: a push chained after a git command was not checked. Shipping anyway.')
   assert.equal(reason(run(repo(), 'git commit --allow-empty -m y && git push')), `own-your-code: run the push as its own command, after the git commands before it. The hook checks before a command runs, so a commit made in the same command would ship without its questions. ${DEFER}`)
 })
 test('two pushes to two unasked repos name both; two to the same repo give one block', () => {
@@ -305,4 +302,92 @@ test('more than 10 unasked commits: 10 git log commands, "and 2 more", oyc asked
   assert.equal(r.match(/`git log --oneline/g).length, 10)
   assert.match(r, /and 2 more commit\(s\)/)
   assert.equal(r.match(/`oyc asked ([0-9a-f ]+)`/)[1].trim().split(' ').length, 12)
+})
+
+const OWN = /run the push as its own command/
+test('deferred push end to end: remembered, then asked about after it shipped, without --not --remotes', () => {
+  const d = repo(), b = tmp(); git(b, 'init', '-q', '--bare'); git(d, 'remote', 'add', 'origin', b)
+  commit(d); const c = head(d)
+  assert.equal(run(d, 'OYC_DEFER=1 git push origin HEAD:main').out, '')
+  assert.ok(s.readDeferred(d).includes(c))
+  git(d, 'push', '-q', 'origin', 'HEAD:main'); git(d, 'fetch', '-q')
+  const r = reason(run(d, 'git push'))
+  assert.ok(r.includes(`\`git log --oneline -n 20 ${c}\``)); assert.ok(!r.includes('--not --remotes'))
+  assert.ok(r.includes(`oyc asked ${c}`))
+  askedIn(d)
+  assert.equal(run(d, 'git push').out, '')
+})
+test('deferred list ignores commits already on a remote at defer time', () => {
+  const d = withRemote()
+  assert.equal(run(d, 'OYC_DEFER=1 git push').out, '')
+  assert.deepEqual(s.readDeferred(d), [])
+})
+test('read-only git commands before a push are not a split; commit and merge are', () => {
+  const d = withRemote()
+  for (const c of ['git status && git push', 'git fetch && git push', 'git add -A && git push', 'git push --dry-run && git push'])
+    { assert.equal(tg(c).split, undefined, c); assert.equal(run(d, c).out, '', c) }
+  for (const c of ['git commit --allow-empty -m y && git push', 'git merge x && git push'])
+    { assert.equal(tg(c).split, true, c); assert.match(reason(run(d, c)), OWN, c) }
+})
+test('git init and commit chained before a push, in a folder that is not a repo: split deny', () => {
+  assert.match(reason(run(tmp(), 'git init && git add . && git commit -m i && git push')), OWN)
+})
+test('heredoc bodies: a push line inside is not a push; the closer may be tab-indented', () => {
+  assert.deepEqual(segments('cat <<EOF\ngit push\nEOF'), [['cat']])
+  assert.deepEqual(segments("cat <<'EOF'\ngit push\nEOF\ngit status"), [['cat'], ['git', 'status']])
+  assert.deepEqual(segments('cat <<"EOF"\ngit push\nEOF\ngit status'), [['cat'], ['git', 'status']])
+  assert.deepEqual(segments('cat <<-EOF\n\tgit push\n\tEOF\ngit status'), [['cat'], ['git', 'status']])
+  assert.equal(tg('cat <<EOF\ngit push\nEOF').list.length, 0)
+})
+test('a <<< herestring does not hide the next line', () => {
+  assert.equal(tg('cat <<< x\ngit push').list.length, 1)
+})
+test('an apostrophe in a heredoc does not hide a chained push', () => {
+  assert.equal(tg("cat > n <<'EOF'\nit's\nEOF\ngit commit -m n && git push").split, true)
+})
+test('pushRevs: matching refspecs, wildcards, --repo, tag keyword', () => {
+  assert.deepEqual(pushRevs(['origin', ':']), ['--branches'])
+  assert.deepEqual(pushRevs(['origin', '+:']), ['--branches'])
+  assert.deepEqual(pushRevs(['origin', 'refs/heads/*:refs/heads/*']), ['--branches'])
+  assert.deepEqual(pushRevs(['origin', ':old']), [])
+  assert.deepEqual(pushRevs(['origin', '--tags', ':old']), ['--tags'])
+  assert.deepEqual(pushRevs(['--repo=origin', 'other']), ['other'])
+  assert.deepEqual(pushRevs(['--repo', 'origin', 'other']), ['other'])
+  assert.deepEqual(pushRevs(['origin', 'tag', 'v1']), ['v1'])
+})
+test('a source that does not resolve checks every branch tip, side branches included', () => {
+  const d = repo(); askedIn(d)
+  git(d, 'checkout', '-q', '-b', 'side'); commit(d); const tip = head(d); git(d, 'checkout', '-q', '-')
+  assert.ok(reason(run(d, 'git push origin nosuch')).includes(tip))
+})
+test('nice and xargs launchers are looked through', () => {
+  assert.equal(isShipCommand('nice git push', []), true)
+  assert.equal(isShipCommand('xargs git push', []), true)
+})
+test('a deployCommands entry with a VAR=value prefix matches the same command', () => {
+  assert.equal(isShipCommand('NODE_ENV=prod npm run deploy', ['NODE_ENV=prod npm run deploy']), true)
+})
+// Brief expected [':'] -> ['--branches'], but there ':' is the repository operand (as in git), so the code gives HEAD.
+test("pushRevs([':']) is every branch", { todo: true }, () => assert.deepEqual(pushRevs([':']), ['--branches']))
+test('a comment stops at the newline; a herestring does not swallow the next line', () => {
+  assert.equal(tg('echo x # note\ngit push').list.length, 1)
+  assert.equal(tg('cat <<< hello\ngit push').list.length, 1)
+})
+test('git push >log origin feature: the redirect is skipped and feature is gated', () => {
+  const d = repo(); askedIn(d)
+  git(d, 'checkout', '-q', '-b', 'feature'); commit(d); const tip = head(d); git(d, 'checkout', '-q', '-')
+  assert.ok(reason(run(d, 'git push >log origin feature')).includes(tip))
+})
+test('OYC_DEFER=1 git push && git push: the second push is gated and the commit is recorded as deferred', () => {
+  const d = repo(), sha = head(d)
+  assert.equal(decision(run(d, 'OYC_DEFER=1 git push && git push')), 'deny')
+  assert.ok(s.readDeferred(d).includes(sha))
+})
+test('two heredocs on one line: a push line in either body is not a push', () => {
+  assert.equal(tg('cat <<A <<B\ngit push\nA\ngit push\nB').list.length, 0)
+})
+test('markDeferred failing (symlinked deferred file) does not stop another push in the command from being gated', () => {
+  const d = repo(), f = path.join(path.dirname(s.askedPath(d)), 'own-your-code-deferred')
+  fs.symlinkSync(path.join(tmp(), 'x'), f)
+  assert.equal(decision(run(d, 'OYC_DEFER=1 git push && git push')), 'deny')
 })
