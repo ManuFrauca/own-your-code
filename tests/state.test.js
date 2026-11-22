@@ -275,9 +275,9 @@ test('a symlinked cwd shares the asked list of the physical folder', () => {
   s.markAsked(link)
   assert.equal(s.askedPath(link), s.askedPath(d)); assert.equal(s.readAsked(d).length, 1)
 })
-test('gitHead, commitOf and askedPath are null outside git or without commits; markAsked throws', () => {
-  assert.equal(s.gitHead(tmp()), null)
-  assert.equal(s.gitHead(repo(false)), null)
+test('commitOf and askedPath are null outside git or without commits; markAsked throws', () => {
+  assert.equal(s.commitOf(tmp(), 'HEAD'), null)
+  assert.equal(s.commitOf(repo(false), 'HEAD'), null)
   assert.equal(s.commitOf(repo(), '--all'), null)
   assert.equal(s.askedPath(tmp()), null)
   assert.throws(() => s.markAsked(tmp()), /not inside a git repository/)
@@ -298,4 +298,25 @@ test('lastAskedBase: newest asked ancestor, skips other branches, null when none
   assert.equal(s.lastAskedBase(d, m2, [a, m1, side]), m1)
   assert.equal(s.lastAskedBase(d, m2, [side]), null)
   assert.equal(s.lastAskedBase(d, m2, []), null)
+})
+test('lastAskedBase looks only at the last 10 asked entries', () => {
+  const d = repo(), a = g(d, 'rev-parse', 'HEAD'), asked = [a]
+  g(d, 'checkout', '-q', '-b', 'side')
+  for (let i = 0; i < 10; i++) { g(d, 'commit', '-q', '--allow-empty', '-m', 's' + i); asked.push(g(d, 'rev-parse', 'HEAD')) }
+  g(d, 'checkout', '-q', '-'); g(d, 'commit', '-q', '--allow-empty', '-m', 'm')
+  assert.equal(s.lastAskedBase(d, g(d, 'rev-parse', 'HEAD'), asked), null)
+})
+test('markAsked with one bad revision throws and records nothing; the message has no control characters', () => {
+  const d = repo()
+  assert.throws(() => s.markAsked(d, ['HEAD', 'nosuchrev']), /not a commit/)
+  assert.deepEqual(s.readAsked(d), [])
+  assert.throws(() => s.markAsked(d, ['x\u001b[31my']), e => !/[\u0000-\u001f\u007f-\u009f]/.test(e.message) && /not a commit/.test(e.message))
+})
+test('commitOf peels an annotated tag; branchTips excludes tags; tagTargets peels annotated tags', () => {
+  const d = repo(), c1 = g(d, 'rev-parse', 'HEAD'); g(d, 'tag', 'light')
+  g(d, 'commit', '-q', '--allow-empty', '-m', 'y'); const c2 = g(d, 'rev-parse', 'HEAD'); g(d, 'tag', '-a', 'ann', '-m', 'x')
+  assert.notEqual(g(d, 'rev-parse', 'ann'), c2)
+  assert.equal(s.commitOf(d, 'ann'), c2)
+  assert.deepEqual(s.branchTips(d), [c2])
+  assert.deepEqual(s.tagTargets(d).sort(), [c1, c2].sort())
 })
