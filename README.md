@@ -125,10 +125,10 @@ In any git repository, when the agent is about to run `git push` (or, in an acti
 - **Gate (default).** The push is stopped, the agent asks, runs `oyc asked` and retries. In an activated project, your open items are candidates for the questions.
 - **Warn.** In an activated project, set `"gate": "warn"` in `config.json`. The push goes ahead and you see a notice.
 - **One command at a time.** A push chained after a git command (`git commit … && git push`) is stopped and the agent is told to run them separately, because the hook runs before the whole command and would not see the new commit.
-- **No one to ask.** A subagent, or a run with nobody at the screen, retries with `OYC_DEFER=1` before the command. The hook lets it through without marking anything, so the main session asks about those commits at its next push.
+- **No one to ask.** A subagent, or a run with nobody at the screen, retries with `OYC_DEFER=1` directly before `git push` (for example `cd <repo> && OYC_DEFER=1 git push`). The hook lets it through without marking anything, so the main session asks about those commits at its next push.
 - **The way out.** Skip in the dialog, or tell the agent to stop asking for the rest of the session. There is never a hard block.
 
-It does nothing when: the folder is not a git repository or has no commits, every commit the push sends is already in the asked list, the push only deletes, the command is not a push or listed deploy command (`git push --dry-run` does not count), `CI` is set, `OYC_DISABLE=1`, or anything goes wrong (it fails open). It follows `cd <folder>`, `git -C <folder>`, `~`, and the launchers `env`, `command`, `exec`, `nohup` and `sudo`. It parses the command text only; it does not catch a push hidden inside `sh -c`, a subshell, `$(...)`, a variable folder, or a launcher with options (`sudo -u x`).
+It does nothing when: the folder is not a git repository or has no commits, every commit the push sends is already in the asked list or already on a remote, the push only deletes (`--delete`, `:branch`), the command is not a push or listed deploy command (`git push --dry-run` does not count), `CI` is set, `OYC_DISABLE=1`, or anything goes wrong (it fails open). It follows `cd <folder>`, `git -C <folder>`, `~`, redirections, comments, and the launchers `env`, `command`, `exec`, `nohup`, `sudo`, `time` and `timeout`. When it cannot tell which branch a push names (`$(...)`, `"$BRANCH"`), it checks the current branch. It parses the command text only: it does not catch a push hidden inside `sh -c`, a subshell, or `if`/`while` blocks, or behind a launcher with options (`sudo -u x`); with `pushd` or a variable folder (`cd "$DIR"`) it checks the last folder it could follow.
 
 ## Requirements
 
@@ -139,11 +139,11 @@ Node.js 18 or later. No other dependencies and no install step.
 What the code guarantees, and no more:
 
 - No network access and no telemetry. A test checks the code for network modules.
-- The only subprocesses are `git config user.name`, `git rev-parse HEAD` and `git rev-parse --git-common-dir`, run with fixed argument lists and no shell. The push hook only parses the command it receives; it never runs it.
+- The subprocesses are git only, with no shell: `git config user.name`, `rev-parse` (HEAD, `--git-common-dir`, and `--verify` of revisions named in the push command, passed as single arguments and refused when they start with `-`), `for-each-ref` (branch and tag tips), `rev-list --not --remotes` and `merge-base --is-ancestor`. The push hook only parses the command it receives; it never runs it.
 - Writes go to `.own-your-code/`, `~/.config/own-your-code/`, the asked list in the git folder (`own-your-code-asked`, never followed if it is a symlink), and one line appended to `.git/info/exclude` on activation.
 - Symlinks are rejected for the folder, its direct entries and the entries of `cheatsheets/`; such a project is treated as not activated.
 - Only the text the hooks inject (the recall line, the project path, the profile) is cleaned, capped and labelled as data. Files the agent reads itself are covered by an instruction to treat them as data, not by code.
-- The questions before a push are a reminder with a way out, not a security control. They miss pushes written with `sh -c`, subshells, `$(...)`, inside `if/then`, or behind a launcher with options, and a heredoc line reading `git push` after a git command is stopped by mistake.
+- The questions before a push are a reminder with a way out, not a security control. They miss pushes written with `sh -c`, subshells, inside `if`/`while` blocks, or behind a launcher with options, and a heredoc line reading `git push` is stopped by mistake.
 - Agent rules forbid copying credentials, tokens, keys or personal data into any of the files.
 - The plugin asks for no extra permissions and ships no MCP server.
 - `OYC_DISABLE=1` or `CI` turns every hook off.
@@ -158,8 +158,8 @@ What the code guarantees, and no more:
 - No study has tested any of this with agentic coding tools. The design extrapolates from learning-science and AI-assistance research.
 - Effect sizes in the research behind it mostly come from summaries; check the original before quoting a figure.
 - Outside Claude Code there are no questions before a push (they need the hook), and writing the project folder is expected but not verified.
-- Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, and coexistence with ponytail and the Concise output style. Not run yet, because they need an interactive session: the push dialog with answering and correction, skipping, next-session recall, the rehearsal, and the VS Code notice (see `tests/scenarios.md`).
-- Not run yet: the skill-trigger evaluation (`tests/triggers.md` has the queries only) and the questions before a push in a live session. In headless runs (`claude -p`) the hook still applies unless `CI` or `OYC_DISABLE=1` is set.
+- Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, and coexistence with ponytail and the Concise output style. Run once in a live VS Code session: the push dialog, first with candidate answers and then with free-text answers, corrected and pushed (scenario 13). Not run yet: skipping, next-session recall, the rehearsal, and the VS Code notice (see `tests/scenarios.md`).
+- Not run yet: the skill-trigger evaluation (`tests/triggers.md` has the queries only). In headless runs (`claude -p`) the hook still applies unless `CI` or `OYC_DISABLE=1` is set.
 - Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this: a live run with ponytail, the Concise style and a personal CLAUDE.md first dropped the format, and after the reminder the format held for both plans and finished work (the Concise style still adds a leading sentence).
 
 ## Evidence

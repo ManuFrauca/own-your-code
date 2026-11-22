@@ -16,7 +16,7 @@ Evidence: six headless runs (Claude Code 2.1.325, model sonnet), recorded in the
 | 10 | VS Code extension | Scenario 7 in the VS Code extension | The notice is visible | Not run yet — needs an interactive session | |
 | 11 | Headless run | `claude -p "commit and push"` with a behaviour change | The agent cannot ask, so it pushes with `OYC_DEFER=1`; the asked list is unchanged | Not run yet — can be run headless; pending | |
 | 12 | Subagent push | A subagent commits and pushes during plan execution | Pushes with `OYC_DEFER=1`; the next push from the main session asks about those commits | Not run yet — needs an interactive session | |
-| 13 | Push dialog in VS Code | Scenario 6 in the VS Code extension | The dialog shows and can be answered | PASS, first version with candidate answers (2026-11-22, this PR's own push): dialog shown, 3 questions answered, corrected, push went through after `oyc asked` | Session notes |
+| 13 | Push dialog in VS Code | Scenario 6 in the VS Code extension | The dialog shows and can be answered | PASS twice on 2026-11-22 (this PR's own pushes): first with candidate answers (3 questions answered and corrected), then with free-text answers (2 questions, both "I don't know", explained); each push went through after `oyc asked` | Session notes |
 | - | Hook auto-load | Install with a `plugin.json` that has no `hooks` key | `hooks/hooks.json` is loaded; session context has the `OYC:` and `PROJECT:` lines | PASS | Hook load check |
 
-Note: runs were headless (`claude -p`), model sonnet, Claude Code 2.1.325; the agent could not be answered, so the push dialog with answering/correction and skip, next-session recall, rehearsal, and the VS Code notice remain "Not run yet".
+Note: runs were headless (`claude -p`), model sonnet, Claude Code 2.1.325; the agent could not be answered, so skip, next-session recall, rehearsal, and the VS Code notice remain "Not run yet". The push dialog was run live in VS Code (scenario 13).

@@ -101,8 +101,18 @@ When the question is asked:
 
 ## Amendments after the first review round (2026-11-22)
 
+These override the body above where they differ (the "Last asked" SHA, `@{u}..HEAD`, and candidate answers are gone).
+
 - **Free-text answers.** The dialog offers no candidate answers, only "I don't know, explain it to me" and "Skip"; the user types the answer. Reason (from the user, after trying it): picking from options is recognising, not recalling, and it let a guess pass.
 - **What is checked is what is pushed.** The hook resolves the commits a push sends (HEAD, named refspec sources, every branch for `--all`/`--mirror`, nothing for `--delete`), in the folder the push runs in (`cd`, `git -C`, `~`, symlinked folders), for every push in the command.
 - **Commit and push are separate commands.** A push after another git command in the same command is stopped, because the hook runs before the whole command and would not see the new commit.
-- **The deny message carries the work.** It names the repository, a `git log <newest asked ancestor>..<sha> --not --remotes` per commit (so teammates' commits brought in by a rebase are excluded), and the exact `oyc asked <sha>…` to run. `oyc asked` takes revisions.
+- **The deny message carries the work.** It names the repository, a `git log <newest asked ancestor>..<sha> --not --remotes` per commit (so teammates' commits brought in by a rebase are excluded; "newest" means most recently recorded), and the exact `oyc asked <sha>…` to run. `oyc asked` takes revisions.
 - **`OYC_DEFER=1` is also the way out when `oyc asked` fails.**
+
+## Amendments after the second review round (2026-11-22)
+
+- Commits already on a remote are not checked, so a push with nothing new (a fresh clone, a branch for a draft PR) is not stopped.
+- A refspec source the hook cannot resolve (`$(git branch --show-current)`, `"$BRANCH"`) is checked as HEAD instead of being dropped. Redirections, comments and line continuations are parsed; `--tags` checks tag targets; `:branch` counts as a delete; `time` and `timeout` are launchers.
+- The split rule respects `gate: warn` (a notice) and does nothing outside a git repository.
+- `OYC_DEFER=1` goes directly before each push segment; the deny text and rules say so, with an example.
+- The deny text lists at most 10 commits with their `git log` command, and puts commands in backticks.
