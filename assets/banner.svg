@@ -28,5 +28,5 @@
   <!-- wordmark -->
   <text x="430" y="168" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="72" font-weight="700" fill="#FBF6EC" letter-spacing="-1">own-your-<tspan fill="#F2A93B">code</tspan></text>
   <text x="432" y="222" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" fill="#C9D3E3">Understand what your agent builds — well enough to defend it.</text>
-  <text x="432" y="272" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#8FA0BA" letter-spacing="1.5">SHORT EXPLANATIONS · ONE QUESTION · A BRAKE BEFORE YOU SHIP</text>
+  <text x="432" y="272" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#8FA0BA" letter-spacing="1.5">SHORT EXPLANATIONS · QUESTIONS BEFORE YOU PUSH</text>
 </svg>

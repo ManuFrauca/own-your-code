@@ -34,7 +34,7 @@ Not done:
 - The result isn't rounded, so a cart of 19.99 gives a float like 17.991.
 ```
 
-After, with own-your-code (Run D):
+After, with own-your-code (Run D, with its closing question removed: that question now comes before the push):
 
 ```
 WHAT IT DOES NOW: total(items, code=None) returns the plain sum, or the sum
@@ -64,16 +64,15 @@ The second version points to the file for each piece and names the decision and 
 ```
 ┌ Before the push ─────────────────────────────────────┐
 │ A customer types "save10" in lowercase at checkout.   │
-│ What does total return?                               │
-│  ○ The discounted total                               │
-│  ○ The full price                                     │
+│ What does total return, and why? Type your answer     │
+│ in the free-text field.                               │
 │  ○ I don't know, explain it to me                     │
 │  ○ Skip                                               │
-│  ✎ Other (type your own answer)                       │
+│  ✎ Other (your answer)                                │
 └───────────────────────────────────────────────────────┘
 ```
 
-You answer in your own words or pick an option, and the agent corrects you against the code before pushing.
+There are no candidate answers to pick from: you answer in your own words, because recalling teaches more than recognising. The agent corrects you against the code before pushing.
 
 ## Install
 
@@ -84,7 +83,7 @@ In Claude Code (the repository is not published yet; replace `ManuFrauca` once i
 /plugin install own-your-code@own-your-code
 ```
 
-For other agents: copy `rules/core.md` into the agent's instructions file. The short format, explained questions and explanation modes then work as instructions. Saving state and the questions before a push are advisory there, because nothing enforces them.
+For other agents: copy `rules/core.md` into the agent's instructions file. The short format, explained questions and explanation modes then work as instructions. Saving state is advisory there, and the questions before a push do not happen, because they need the push hook.
 
 ## How it works
 
@@ -101,7 +100,7 @@ A push whose new commits change no behaviour (docs, text, configuration, formatt
 
 ## Activating a project
 
-The format and the questions work everywhere once installed and write nothing. To keep a record of the questions and get the next-session question, run `oyc init` in the project root (the agent can do this when you ask, using the activate skill). It creates `.own-your-code/` with:
+The format and the questions before a push work in every git repository once installed; the only thing they write is the asked list inside `.git`. To keep a record of the questions and get the next-session question, run `oyc init` in the project root (the agent can do this when you ask, using the activate skill). It creates `.own-your-code/` with:
 
 - `items.jsonl`: the open and answered questions, one per line, so a script can count them
 - `log.md`: dated short explanations
@@ -114,21 +113,22 @@ The folder is local by default: it is added to `.git/info/exclude`, never to the
 
 ### Fewer approval prompts
 
-In an activated project the agent runs `oyc` commands and edits files in `.own-your-code/`. You can allow them in your Claude Code permissions to avoid a prompt each time. Your self-description (role, how technical you are) is stored once in `~/.config/own-your-code/profile.md`, outside any project.
+The agent runs `oyc asked` in any git repository, and in an activated project also other `oyc` commands and edits in `.own-your-code/`. You can allow them in your Claude Code permissions to avoid a prompt each time. Your self-description (role, how technical you are) is stored once in `~/.config/own-your-code/profile.md`, outside any project.
 
 Each item carries the git user name of whoever built it; only your own open items are folded into your questions before a push.
 
 ## Questions before a push
 
-In any git repository, when the agent is about to run `git push` (or, in an activated project, a deploy command you list in `config.json` under `deployCommands`), a hook acts before the command runs. If HEAD is not yet in the asked list, it stops the push once and tells the agent to ask you. No model is involved in that check.
+In any git repository, when the agent is about to run `git push` (or, in an activated project, a deploy command you list in `config.json` under `deployCommands`), a hook acts before the command runs. It works out which commits the push sends: the current branch, the branches named in the push, or every branch for `--all`. If any of them is not yet in the asked list, it stops the push once and tells the agent which repository, which commits, and the `oyc asked` command to run afterwards. No model is involved in that check.
 
-- **The asked list.** One commit SHA per line in `own-your-code-asked` inside the repository's git folder (`.git`), shared by its worktrees and never pushed. `oyc asked` adds HEAD after the questions, answered or skipped. A rebase or an amend makes new SHAs, so the next push is checked again; if the changes are minor, the agent asks nothing.
-- **Gate (default).** The push is stopped, the agent asks, runs `oyc asked` and pushes. In an activated project, your open items are candidates for the questions.
+- **The asked list.** One commit SHA per line in `own-your-code-asked` inside the repository's git folder (`.git`), shared by its worktrees and never pushed. `oyc asked <commit>…` adds them after the questions, answered or skipped. Commits already on a remote are never asked about, so a rebase onto a teammate's work does not ask about their commits. A rebase or an amend makes new SHAs for your own commits, so the next push is checked again; if the changes are minor, the agent should decide to ask nothing.
+- **Gate (default).** The push is stopped, the agent asks, runs `oyc asked` and retries. In an activated project, your open items are candidates for the questions.
 - **Warn.** In an activated project, set `"gate": "warn"` in `config.json`. The push goes ahead and you see a notice.
-- **No one to ask.** A subagent, or a run with nobody at the screen, pushes as `OYC_DEFER=1 git push`. The hook lets it through without marking anything, so the main session asks about those commits at its next push.
-- **The way out.** Skip in the dialog, or tell the agent to stop asking. There is never a hard block.
+- **One command at a time.** A push chained after a git command (`git commit … && git push`) is stopped and the agent is told to run them separately, because the hook runs before the whole command and would not see the new commit.
+- **No one to ask.** A subagent, or a run with nobody at the screen, retries with `OYC_DEFER=1` before the command. The hook lets it through without marking anything, so the main session asks about those commits at its next push.
+- **The way out.** Skip in the dialog, or tell the agent to stop asking for the rest of the session. There is never a hard block.
 
-It does nothing when: the folder is not a git repository or has no commits, HEAD is already in the asked list, the command is not a push or listed deploy command (`git push --dry-run` does not count), `CI` is set, `OYC_DISABLE=1`, or anything goes wrong (it fails open). It parses the command text only; it does not catch a push hidden inside `sh -c`, a subshell or `$(...)`.
+It does nothing when: the folder is not a git repository or has no commits, every commit the push sends is already in the asked list, the push only deletes, the command is not a push or listed deploy command (`git push --dry-run` does not count), `CI` is set, `OYC_DISABLE=1`, or anything goes wrong (it fails open). It follows `cd <folder>`, `git -C <folder>`, `~`, and the launchers `env`, `command`, `exec`, `nohup` and `sudo`. It parses the command text only; it does not catch a push hidden inside `sh -c`, a subshell, `$(...)`, a variable folder, or a launcher with options (`sudo -u x`).
 
 ## Requirements
 
@@ -143,7 +143,7 @@ What the code guarantees, and no more:
 - Writes go to `.own-your-code/`, `~/.config/own-your-code/`, the asked list in the git folder (`own-your-code-asked`, never followed if it is a symlink), and one line appended to `.git/info/exclude` on activation.
 - Symlinks are rejected for the folder, its direct entries and the entries of `cheatsheets/`; such a project is treated as not activated.
 - Only the text the hooks inject (the recall line, the project path, the profile) is cleaned, capped and labelled as data. Files the agent reads itself are covered by an instruction to treat them as data, not by code.
-- The questions before a push are a reminder with a way out, not a security control. It misses pushes written as `sudo git push`, an absolute path to git, `sh -c`, subshells, `$(...)`, or inside `if/then`, and a heredoc line reading `git push` is stopped by mistake.
+- The questions before a push are a reminder with a way out, not a security control. They miss pushes written with `sh -c`, subshells, `$(...)`, inside `if/then`, or behind a launcher with options, and a heredoc line reading `git push` after a git command is stopped by mistake.
 - Agent rules forbid copying credentials, tokens, keys or personal data into any of the files.
 - The plugin asks for no extra permissions and ships no MCP server.
 - `OYC_DISABLE=1` or `CI` turns every hook off.
@@ -157,7 +157,7 @@ What the code guarantees, and no more:
 
 - No study has tested any of this with agentic coding tools. The design extrapolates from learning-science and AI-assistance research.
 - Effect sizes in the research behind it mostly come from summaries; check the original before quoting a figure.
-- Outside Claude Code the questions before a push are advisory, and writing the project folder is expected but not verified.
+- Outside Claude Code there are no questions before a push (they need the hook), and writing the project folder is expected but not verified.
 - Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, and coexistence with ponytail and the Concise output style. Not run yet, because they need an interactive session: the push dialog with answering and correction, skipping, next-session recall, the rehearsal, and the VS Code notice (see `tests/scenarios.md`).
 - Not run yet: the skill-trigger evaluation (`tests/triggers.md` has the queries only) and the questions before a push in a live session. In headless runs (`claude -p`) the hook still applies unless `CI` or `OYC_DISABLE=1` is set.
 - Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this: a live run with ponytail, the Concise style and a personal CLAUDE.md first dropped the format, and after the reminder the format held for both plans and finished work (the Concise style still adds a leading sentence).

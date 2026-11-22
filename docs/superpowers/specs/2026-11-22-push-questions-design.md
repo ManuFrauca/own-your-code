@@ -98,3 +98,11 @@ When the question is asked:
 
 - Wording of the rule and of the deny reason, within the points above.
 - Test layout.
+
+## Amendments after the first review round (2026-11-22)
+
+- **Free-text answers.** The dialog offers no candidate answers, only "I don't know, explain it to me" and "Skip"; the user types the answer. Reason (from the user, after trying it): picking from options is recognising, not recalling, and it let a guess pass.
+- **What is checked is what is pushed.** The hook resolves the commits a push sends (HEAD, named refspec sources, every branch for `--all`/`--mirror`, nothing for `--delete`), in the folder the push runs in (`cd`, `git -C`, `~`, symlinked folders), for every push in the command.
+- **Commit and push are separate commands.** A push after another git command in the same command is stopped, because the hook runs before the whole command and would not see the new commit.
+- **The deny message carries the work.** It names the repository, a `git log <newest asked ancestor>..<sha> --not --remotes` per commit (so teammates' commits brought in by a rebase are excluded), and the exact `oyc asked <sha>…` to run. `oyc asked` takes revisions.
+- **`OYC_DEFER=1` is also the way out when `oyc asked` fails.**

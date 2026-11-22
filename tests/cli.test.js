@@ -105,7 +105,7 @@ test('oyc asked with a bad revision: exit 1, not a commit', () => {
   const r = run(repo(), 'asked', 'nosuchrev'); assert.equal(r.code, 1); assert.match(r.err, /not a commit/)
 })
 // todo: bin/oyc.js parses `--foo` as a flag, so `oyc asked --foo` records HEAD and exits 0.
-test('oyc asked with an option: exit 1, not a commit', { todo: true }, () => {
+test('oyc asked with an option: exit 1, not a commit', () => {
   const r = run(repo(), 'asked', '--foo'); assert.equal(r.code, 1); assert.match(r.err, /not a commit/)
 })
 test('oyc asked outside git: exit 1', () => {

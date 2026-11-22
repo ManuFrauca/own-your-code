@@ -35,10 +35,7 @@ if (cmd === 'init') {
   process.exit(0)
 }
 if (cmd === 'asked') {
-  let sha = null
-  try { sha = s.markAsked(process.cwd()) } catch (e) { fail(e.message) }
-  if (!sha) fail('not a git repository with commits')
-  out({ asked: sha })
+  try { out({ asked: s.markAsked(process.cwd(), rest.length ? rest : ['HEAD']) }) } catch (e) { fail(e.message) }
   process.exit(0)
 }
 if (!['add', 'clear', 'skip-open', 'recalled', 'status', 'list'].includes(cmd)) fail('usage: oyc init|asked|add|clear|skip-open|recalled|status|list')

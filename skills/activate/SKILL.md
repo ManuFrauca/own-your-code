@@ -5,7 +5,7 @@ description: Turns on own-your-code's per-project memory in the current reposito
 
 # Activate own-your-code in this project
 
-Activation adds a small state folder. Without it the questions before a push still happen in any git repository, but nothing is saved, there is no next-session question and only `git push` is checked. Answer in the user's language.
+Activation adds a small state folder. Without it the questions before a push still happen in any git repository, but no items, log or glossary are kept, there is no next-session question and only `git push` is checked. Answer in the user's language.
 
 ## 1. Ask, in one short message
 - Share the folder with the team, or keep it local only? Default: local. Local keeps it out of git so nothing about where people struggled leaves this machine; shared lets a teammate catch up from the files.
