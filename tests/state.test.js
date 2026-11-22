@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('fs'), path = require('path')
 const s = require('../lib/state')
 const { tmp, project, itemsPath, line, write, repo, git: g } = require('./helpers')
+const { execFileSync } = require('child_process')
 
 test('findProject walks upward', () => {
   const root = project(); const deep = path.join(root, 'a', 'b'); fs.mkdirSync(deep, { recursive: true })
@@ -125,7 +126,6 @@ test('readItems drops items with a bad id or empty date', () => {
 })
 
 // --- final review hardening ---
-const { execFileSync } = require('child_process')
 test('gitUser returns the configured name for a repo and unknown outside git', () => {
   const root = tmp(); execFileSync('git', ['init', '-q'], { cwd: root })
   execFileSync('git', ['config', 'user.name', 'Zoe Test'], { cwd: root })
@@ -186,11 +186,10 @@ test('findProject: own-uid folder passes; foreign owner predicate', () => {
 })
 
 // init is authoritative: config, ignore state and reported value follow the flag of the last run.
-const { execFileSync: git } = require('child_process')
-const gitRepo = () => { const r = tmp(); git('git', ['init', '-q'], { cwd: r }); return r }
+const gitRepo = () => repo(false)
 const cfg = r => JSON.parse(fs.readFileSync(path.join(r, '.own-your-code', 'config.json'), 'utf8'))
 const exclude = r => fs.readFileSync(path.join(r, '.git', 'info', 'exclude'), 'utf8')
-const status = r => git('git', ['status', '--porcelain', '-uall'], { cwd: r, encoding: 'utf8' })
+const status = r => g(r, 'status', '--porcelain', '-uall')
 const igOf = r => fs.readFileSync(path.join(r, '.own-your-code', '.gitignore'), 'utf8')
 
 test('init local then shared switches everything and keeps other exclude lines', () => {
@@ -220,7 +219,7 @@ test('init shared then local adds the exclude line and sets shared false, gate p
 test('init local without git, then git init and shared: private files become visible, config consistent', () => {
   const r = tmp(); assert.equal(s.init(r, { shared: false }), 'self-ignore')
   assert.equal(igOf(r), '*\n')
-  git('git', ['init', '-q'], { cwd: r })
+  g(r, 'init', '-q')
   assert.equal(s.init(r, { shared: true }), 'shared')
   assert.equal(cfg(r).shared, true); assert.equal(igOf(r), 'cheatsheets/\n')
   assert.match(status(r), /items\.jsonl/)
@@ -240,18 +239,29 @@ test('init shared with a symlinked exclude stays local', () => {
   assert.equal(cfg(r).shared, false); assert.equal(fs.readFileSync(real, 'utf8'), '.own-your-code/\n')
 })
 
-test('markAsked then readAsked contains HEAD', () => {
+test('markAsked returns the SHAs and readAsked contains them', () => {
   const d = repo(), head = g(d, 'rev-parse', 'HEAD')
-  assert.equal(s.markAsked(d), head)
+  assert.deepEqual(s.markAsked(d), [head])
   assert.deepEqual(s.readAsked(d), [head])
 })
-test('readAsked ignores garbage lines and a symlinked file returns []', () => {
-  const d = repo(), head = g(d, 'rev-parse', 'HEAD'), f = s.askedPath(d)
-  fs.writeFileSync(f, `junk\n${'A'.repeat(40)}\n${'x'.repeat(100000)}\n${head}\n`)
+test('markAsked records the commit of each revision', () => {
+  const d = repo(), first = g(d, 'rev-parse', 'HEAD')
+  g(d, 'commit', '-q', '--allow-empty', '-m', 'y')
+  assert.deepEqual(s.markAsked(d, ['HEAD~1', 'HEAD']), [first, g(d, 'rev-parse', 'HEAD')])
+  assert.throws(() => s.markAsked(d, ['nosuchrev']), /not a commit: nosuchrev/)
+  assert.throws(() => s.markAsked(d, ['--foo']), /not a commit/)
+})
+test('readAsked ignores garbage lines', () => {
+  const d = repo(), head = g(d, 'rev-parse', 'HEAD')
+  fs.writeFileSync(s.askedPath(d), `junk\n${'A'.repeat(40)}\n${'x'.repeat(100000)}\n${head}\n`)
   assert.deepEqual(s.readAsked(d), [head])
-  fs.rmSync(f); fs.symlinkSync(itemsPath(project()), f)
+})
+test('a symlinked asked file is never read, even when its target lists HEAD, and never written', () => {
+  const d = repo(), head = g(d, 'rev-parse', 'HEAD'), f = s.askedPath(d), real = path.join(tmp(), 'x')
+  fs.writeFileSync(real, head + '\n'); fs.symlinkSync(real, f)
   assert.deepEqual(s.readAsked(d), [])
-  assert.throws(() => s.markAsked(d))
+  assert.throws(() => s.markAsked(d), /symbolic link/)
+  assert.equal(fs.readFileSync(real, 'utf8'), head + '\n')
 })
 test('worktree shares the asked list', () => {
   const d = repo(), wt = path.join(tmp(), 'wt')
@@ -260,9 +270,32 @@ test('worktree shares the asked list', () => {
   s.markAsked(wt)
   assert.equal(s.readAsked(d).length, 1)
 })
-test('gitHead is null outside git and in a repo with no commits', () => {
+test('a symlinked cwd shares the asked list of the physical folder', () => {
+  const d = repo(), sub = path.join(d, 'sub'), link = path.join(tmp(), 'lnk'); fs.mkdirSync(sub); fs.symlinkSync(sub, link)
+  s.markAsked(link)
+  assert.equal(s.askedPath(link), s.askedPath(d)); assert.equal(s.readAsked(d).length, 1)
+})
+test('gitHead, commitOf and askedPath are null outside git or without commits; markAsked throws', () => {
   assert.equal(s.gitHead(tmp()), null)
   assert.equal(s.gitHead(repo(false)), null)
-  assert.equal(s.markAsked(repo(false)), null)
+  assert.equal(s.commitOf(repo(), '--all'), null)
   assert.equal(s.askedPath(tmp()), null)
+  assert.throws(() => s.markAsked(tmp()), /not inside a git repository/)
+  assert.throws(() => s.markAsked(repo(false)), /not a commit/)
+})
+test('branchTips lists the tip of each local branch', () => {
+  const d = repo(), a = g(d, 'rev-parse', 'HEAD')
+  g(d, 'checkout', '-q', '-b', 'other'); g(d, 'commit', '-q', '--allow-empty', '-m', 'y')
+  assert.deepEqual(s.branchTips(d).sort(), [a, g(d, 'rev-parse', 'HEAD')].sort())
+  assert.deepEqual(s.branchTips(tmp()), [])
+})
+test('lastAskedBase: newest asked ancestor, skips other branches, null when none', () => {
+  const d = repo(), a = g(d, 'rev-parse', 'HEAD')
+  g(d, 'checkout', '-q', '-b', 'side'); g(d, 'commit', '-q', '--allow-empty', '-m', 's'); const side = g(d, 'rev-parse', 'HEAD')
+  g(d, 'checkout', '-q', '-'); g(d, 'commit', '-q', '--allow-empty', '-m', 'm1'); const m1 = g(d, 'rev-parse', 'HEAD')
+  g(d, 'commit', '-q', '--allow-empty', '-m', 'm2'); const m2 = g(d, 'rev-parse', 'HEAD')
+  assert.equal(s.lastAskedBase(d, m2, [a, m1]), m1)
+  assert.equal(s.lastAskedBase(d, m2, [a, m1, side]), m1)
+  assert.equal(s.lastAskedBase(d, m2, [side]), null)
+  assert.equal(s.lastAskedBase(d, m2, []), null)
 })

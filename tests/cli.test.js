@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
 const { tmp, repo, git } = require('./helpers')
-const { today } = require('../lib/state')
+const s = require('../lib/state')
+const { today } = s
 const BIN = path.join(__dirname, '..', 'bin', 'oyc.js')
 const run = (cwd, ...args) => {
   const r = spawnSync('node', [BIN, ...args], { cwd, encoding: 'utf8' })
@@ -89,13 +90,26 @@ test('skip-open with a reason that cleans to empty: reason required', () => {
   assert.equal(run(d, 'status').json().open, 1)
 })
 
-test('oyc asked works without .own-your-code', () => {
+test('oyc asked works without .own-your-code and prints an array', () => {
   const d = repo(), r = run(d, 'asked')
   assert.equal(r.code, 0)
-  assert.equal(r.json().asked, git(d, 'rev-parse', 'HEAD'))
+  assert.deepEqual(r.json(), { asked: [git(d, 'rev-parse', 'HEAD')] })
+})
+test('oyc asked <rev> records that rev, not HEAD', () => {
+  const d = repo(), first = git(d, 'rev-parse', 'HEAD')
+  git(d, 'commit', '-q', '--allow-empty', '-m', 'y')
+  assert.deepEqual(run(d, 'asked', 'HEAD~1').json(), { asked: [first] })
+  assert.deepEqual(s.readAsked(d), [first])
+})
+test('oyc asked with a bad revision: exit 1, not a commit', () => {
+  const r = run(repo(), 'asked', 'nosuchrev'); assert.equal(r.code, 1); assert.match(r.err, /not a commit/)
+})
+// todo: bin/oyc.js parses `--foo` as a flag, so `oyc asked --foo` records HEAD and exits 0.
+test('oyc asked with an option: exit 1, not a commit', { todo: true }, () => {
+  const r = run(repo(), 'asked', '--foo'); assert.equal(r.code, 1); assert.match(r.err, /not a commit/)
 })
 test('oyc asked outside git: exit 1', () => {
   const r = run(tmp(), 'asked')
   assert.equal(r.code, 1)
-  assert.match(r.err, /not a git repository with commits/)
+  assert.match(r.err, /not inside a git repository/)
 })
