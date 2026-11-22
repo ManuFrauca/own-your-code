@@ -7,12 +7,12 @@ Each skill: 8 queries that should trigger it, 8 that should not.
 Should trigger:
 1. set this up in this repo
 2. activate own-your-code here
-3. turn on the push brake for this project
+3. keep a record of my questions in this project
 4. I want own-your-code to remember pending questions in this repository
 5. enable own-your-code but only warn me before pushing
 6. activa own-your-code en este proyecto
 7. configúralo en este repo y compartido con el equipo
-8. we deploy with `make release`, add it to the brake
+8. we deploy with `make release`, ask me before it too
 
 Should not trigger:
 1. review my code
