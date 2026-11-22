@@ -1,3 +1,4 @@
+const os = require('os'), path = require('path')
 const s = require('../lib/state')
 
 // Quote-aware split into command segments of tokens. Parses only; never runs anything.
@@ -47,12 +48,27 @@ function isDeferred(command, deployCommands) {
   return ship.length > 0 && ship.every(t => t.slice(0, t.length - stripEnv(t).length).includes('OYC_DEFER=1'))
 }
 
+// Folder the push runs in: follows `cd <dir>` segments before it and `git -C <dir>`, so `cd repo && git push` from another folder is seen.
+// shortcut: `cd` with no argument, `cd -`, `pushd` and variables are not followed; the session folder is kept then.
+function pushDir(command, cwd) {
+  let dir = cwd
+  for (const raw of segments(command)) {
+    const t = stripEnv(raw)
+    if (t[0] === 'cd' && t[1] && t[1] !== '-' && !t[1].includes('$')) dir = path.resolve(dir, t[1].replace(/^~(?=$|\/)/, os.homedir()))
+    else if (isPush(t)) {
+      const c = t.indexOf('-C')
+      return c > 0 && c < t.indexOf('push') && t[c + 1] ? path.resolve(dir, t[c + 1]) : dir
+    }
+  }
+  return dir
+}
+
 function main() {
   if (process.env.CI || process.env.OYC_DISABLE === '1') return
   const input = JSON.parse(require('fs').readFileSync(0, 'utf8'))
   const command = input && input.tool_input && input.tool_input.command
   if (typeof command !== 'string') return
-  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd()
+  const cwd = pushDir(command, typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd())
   const root = s.findProject(cwd)
   const cfg = root ? s.readConfig(root) : { gate: 'gate', deployCommands: [] }
   if (!isShipCommand(command, cfg.deployCommands) || isDeferred(command, cfg.deployCommands)) return
@@ -67,4 +83,4 @@ function main() {
 }
 
 if (require.main === module) { try { main() } catch {} process.exit(0) }
-module.exports = { isShipCommand, isDeferred }
+module.exports = { isShipCommand, isDeferred, pushDir }

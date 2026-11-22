@@ -27,7 +27,7 @@ Re-explain in a different mode, never the same thing longer. Modes: longer, bull
 - An analogy states its mapping and where it stops being true. Diagrams: minimal, structural.
 
 ## Questions before a push
-When the push hook stops a push, it names this rule. Then:
+When the push hook stops a push, it names this rule. Run every command below in the repository's folder (`cd <repo> && …`). Then:
 - Read the commits not yet asked about: since the "Last asked" SHA in the hook's message; with none, those not on the remote (`git log @{u}..HEAD`), else since the default branch.
 - If they change no behaviour (docs, text, configuration, formatting, review nits), ask nothing: run `oyc asked` and push again.
 - Otherwise ask 1 to 3 questions in ONE AskUserQuestion call, about the riskiest parts; in an activated project, condensed open items are candidates too. Each is one sentence asking one thing, in the voice of whoever will review this work (client, manager, teammate), in plain language. Kinds: justify the decision, predict what happens if an input changes or a part fails, locate where it breaks first.
