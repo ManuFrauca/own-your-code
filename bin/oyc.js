@@ -34,7 +34,14 @@ if (cmd === 'init') {
   out({ root, shared: !!flags.shared, excluded })
   process.exit(0)
 }
-if (!['add', 'clear', 'skip-open', 'recalled', 'status', 'list'].includes(cmd)) fail('usage: oyc init|add|clear|skip-open|recalled|status|list')
+if (cmd === 'asked') {
+  let sha = null
+  try { sha = s.markAsked(process.cwd()) } catch (e) { fail(e.message) }
+  if (!sha) fail('not a git repository with commits')
+  out({ asked: sha })
+  process.exit(0)
+}
+if (!['add', 'clear', 'skip-open', 'recalled', 'status', 'list'].includes(cmd)) fail('usage: oyc init|asked|add|clear|skip-open|recalled|status|list')
 
 const root = s.findProject(process.cwd())
 if (!root) fail('not activated: run `oyc init` in the project root')

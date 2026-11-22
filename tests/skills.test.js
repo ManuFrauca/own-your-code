@@ -37,7 +37,7 @@ test('marketplace.json', () => {
 test('every oyc command mentioned exists', () => {
   for (const f of ['activate', 'pending', 'rehearse'].map(n => `skills/${n}/SKILL.md`).concat('rules/core.md'))
     for (const m of read(f).matchAll(/\boyc ([a-z-]+)/g))
-      assert.ok(['init', 'add', 'clear', 'skip-open', 'recalled', 'status', 'list'].includes(m[1]), `${f}: oyc ${m[1]}`)
+      assert.ok(['init', 'add', 'clear', 'skip-open', 'recalled', 'status', 'list', 'asked'].includes(m[1]), `${f}: oyc ${m[1]}`)
 })
 test('skills use single quotes for oyc values and rehearse covers oyc list --all', () => {
   assert.ok(read('skills/pending/SKILL.md').includes("--reason '<"))

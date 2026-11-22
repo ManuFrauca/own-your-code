@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('fs'), path = require('path')
 const s = require('../lib/state')
-const { tmp, project, itemsPath, line, write } = require('./helpers')
+const { tmp, project, itemsPath, line, write, repo, git: g } = require('./helpers')
 
 test('findProject walks upward', () => {
   const root = project(); const deep = path.join(root, 'a', 'b'); fs.mkdirSync(deep, { recursive: true })
@@ -238,4 +238,31 @@ test('init shared with a symlinked exclude stays local', () => {
   fs.writeFileSync(real, '.own-your-code/\n'); fs.rmSync(ex, { force: true }); fs.symlinkSync(real, ex)
   assert.equal(s.init(r, { shared: true }), 'self-ignore')
   assert.equal(cfg(r).shared, false); assert.equal(fs.readFileSync(real, 'utf8'), '.own-your-code/\n')
+})
+
+test('markAsked then readAsked contains HEAD', () => {
+  const d = repo(), head = g(d, 'rev-parse', 'HEAD')
+  assert.equal(s.markAsked(d), head)
+  assert.deepEqual(s.readAsked(d), [head])
+})
+test('readAsked ignores garbage lines and a symlinked file returns []', () => {
+  const d = repo(), head = g(d, 'rev-parse', 'HEAD'), f = s.askedPath(d)
+  fs.writeFileSync(f, `junk\n${'A'.repeat(40)}\n${'x'.repeat(100000)}\n${head}\n`)
+  assert.deepEqual(s.readAsked(d), [head])
+  fs.rmSync(f); fs.symlinkSync(itemsPath(project()), f)
+  assert.deepEqual(s.readAsked(d), [])
+  assert.throws(() => s.markAsked(d))
+})
+test('worktree shares the asked list', () => {
+  const d = repo(), wt = path.join(tmp(), 'wt')
+  g(d, 'worktree', 'add', '-q', wt)
+  assert.equal(s.askedPath(wt), s.askedPath(d))
+  s.markAsked(wt)
+  assert.equal(s.readAsked(d).length, 1)
+})
+test('gitHead is null outside git and in a repo with no commits', () => {
+  assert.equal(s.gitHead(tmp()), null)
+  assert.equal(s.gitHead(repo(false)), null)
+  assert.equal(s.markAsked(repo(false)), null)
+  assert.equal(s.askedPath(tmp()), null)
 })

@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
-const { tmp } = require('./helpers')
+const { tmp, repo, git } = require('./helpers')
 const { today } = require('../lib/state')
 const BIN = path.join(__dirname, '..', 'bin', 'oyc.js')
 const run = (cwd, ...args) => {
@@ -87,4 +87,15 @@ test('skip-open with a reason that cleans to empty: reason required', () => {
   const r = run(d, 'skip-open', '--reason', ' \t ')
   assert.equal(r.code, 1); assert.match(r.err, /reason required/)
   assert.equal(run(d, 'status').json().open, 1)
+})
+
+test('oyc asked works without .own-your-code', () => {
+  const d = repo(), r = run(d, 'asked')
+  assert.equal(r.code, 0)
+  assert.equal(r.json().asked, git(d, 'rev-parse', 'HEAD'))
+})
+test('oyc asked outside git: exit 1', () => {
+  const r = run(tmp(), 'asked')
+  assert.equal(r.code, 1)
+  assert.match(r.err, /not a git repository with commits/)
 })
