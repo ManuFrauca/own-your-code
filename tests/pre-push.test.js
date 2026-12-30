@@ -46,8 +46,8 @@ test('the current branch written as a substitution is HEAD, quoted or not', () =
 })
 test('a command that only moves HEAD, a branch or a tag is reported with the folders to check', () => {
   for (const c of ['git switch -c f && git push -u origin f', 'git switch -- f && git push', 'git checkout main && git push', 'git tag v2 && git push --tags', 'git branch -M main && git push -u origin main', 'git worktree add ../w f && git push'])
-    { const r = tg(c); assert.deepEqual([r.split, r.moved], [false, ['/x', '/x']], c) }
-  assert.deepEqual(tg('git -C /a switch f && cd /b && git push').moved, ['/a', '/b'])
+    { const r = tg(c); assert.deepEqual([r.split, r.moved.map(m => m.dir)], [false, ['/x', '/x']], c) }
+  assert.deepEqual(tg('git -C /a switch f && cd /b && git push').moved, [{ dir: '/a', revs: ['f'] }, { dir: '/b', revs: ['--default'] }])
   for (const c of ['git branch --show-current && git push', 'git tag -l && git push', 'git push && git switch f', 'git switch f && git push origin --delete old']) assert.deepEqual(tg(c).moved, [], c)
 })
 test('split: a command that can create a commit, or an alias, before a push', () => {
@@ -64,9 +64,13 @@ test('OYC_DEFER=1 defers only the push it is directly before', () => {
   for (const [c, gated, deferred] of [['OYC_DEFER=1 git push', 0, 1], ['env OYC_DEFER=1 git push', 0, 1], ['OYC_DEFER=1 true && git push', 1, 0], ['OYC_DEFER=1 git push && git push', 1, 1], ['git push OYC_DEFER=1', 1, 0], ['OYC_DEFER=0 git push', 1, 0]])
     { const r = tg(c); assert.deepEqual([r.list.length, r.deferred.length], [gated, deferred], c) }
 })
+test('a push is not hidden by text that looks like a heredoc, a quote or a redirection', () => {
+  for (const c of ['x=1; echo $((1<<x))\ngit push', 'cat <<EOF\nnever closed\ngit push', 'echo "$(ls # it\'s\n)" && git push', 'echo a\\>& git push', 'echo "a>"& git push', 'echo "a>"| git push', 'echo "$(case x in x) echo "it\'s";; esac)" && git push'])
+    assert.equal(tg(c).list.length, 1, c)
+})
 test('long commands are parsed quickly', () => {
   const t = Date.now()
-  for (const c of [`echo "<<${'X'.repeat(45000)}"\n${'x\n'.repeat(1e5)}`, `cat <<EOF\n${'x\n'.repeat(1e5)}`, '"$('.repeat(5e4)]) segments(c)
+  for (const c of [`echo "<<${'X'.repeat(45000)}"\n${'x\n'.repeat(1e5)}`, `cat <<EOF\n${'x\n'.repeat(1e5)}`, '"$('.repeat(5e4), 'cat <<A\n'.repeat(5e4)]) segments(c)
   assert.ok(Date.now() - t < 2000)
 })
 test('segments and norm', () => {
@@ -119,6 +123,15 @@ test('moving a branch or tag before the push: stopped only while some local comm
   const cs = ['git switch feat && git push', 'git switch -- feat && git push -u origin HEAD', 'git switch "$B" && cd sub && git push origin HEAD', 'git tag v2 feat && git push origin --tags', 'git branch -M feat && git push -u origin feat', 'git switch feat && OYC_DEFER=1 git push']
   for (const c of cs) assert.match(reason(run(d, c)), /run the push as its own command/, c)
   asked(d, 'feat'); for (const c of cs) assert.equal(run(d, c), '', c)
+})
+test('checking out a commit that no branch has, then pushing it', () => {
+  const d = repo(), base = head(d); git(d, 'checkout', '-q', '--detach'); const lost = commit(d); git(d, 'checkout', '-q', '-'); asked(d, base)
+  assert.equal(run(d, 'git push'), '')
+  for (const c of [`git checkout ${lost} && git push origin HEAD:x`, `git tag v1 ${lost} && git push --tags`]) assert.match(reason(run(d, c)), /own command/, c)
+})
+test('a damaged repository does not stop another push in the command from being checked', () => {
+  const bad = repo(), gone = head(bad), ok = repo(); commit(bad); fs.rmSync(path.join(bad, '.git', 'objects', gone.slice(0, 2), gone.slice(2)))
+  assert.equal(decision(run(tmp(), `git -C ${bad} switch f; git -C ${bad} push; git -C ${ok} push`)), 'deny')
 })
 test('a tag that points to a tag is asked about once', () => {
   const d = withRemote(); commit(d); git(d, 'tag', '-a', 't1', '-m', 'x'); git(d, 'tag', '-a', 't2', 't1', '-m', 'y')

@@ -12,7 +12,7 @@ const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))/y
 function segments(cmd) {
   cmd = cmd.replace(CURRENT, 'HEAD')
   // subs: one entry per open `"$(`, inside which quotes start afresh; its value counts the parentheses open in it.
-  const out = [], docs = [], subs = []; let toks = [], cur = '', has = false, q = null
+  const out = [], docs = [], subs = []; let toks = [], cur = '', has = false, q = null, redir = -1, heredocs = true
   const word = () => { if (has) toks.push(cur); cur = ''; has = false }
   const seg = () => { word(); if (toks.length) out.push(toks); toks = [] }
   const add = x => { cur += x; has = true }
@@ -27,32 +27,39 @@ function segments(cmd) {
       else cur += c
     }
     else if (c === '"' || c === "'") { q = c; has = true }
-    else if (c === '<' && next === '<') {
+    else if (c === '<' && next === '<' && heredocs) {
       HEREDOC.lastIndex = i
       const m = cmd[i + 2] !== '<' && cmd.match(HEREDOC)
       if (m) { docs.push({ tabs: m[1], end: m[2] || m[3] || m[4] }); i = HEREDOC.lastIndex - 1 } else { add('<<<'); i += cmd[i + 2] === '<' ? 2 : 1 }
     }
     else if (c === '\n' && docs.length) {
-      // Skip each pending heredoc body, up to its closing word on a line of its own.
-      for (const d of docs.splice(0)) for (let line = null; line !== d.end && i < cmd.length;) {
+      // Skip each pending heredoc body, up to its closing word on a line of its own. Without one it was not a heredoc
+      // (`$((1<<x))`), so the text is read as commands.
+      const start = i
+      let line = null
+      for (const d of docs.splice(0)) for (line = null; line !== d.end && i < cmd.length;) {
         const n = cmd.indexOf('\n', i + 1), to = n < 0 ? cmd.length : n
         line = cmd.slice(i + 1, to); if (d.tabs) line = line.replace(/^\t+/, '')
         i = to
+        if (line !== d.end && i === cmd.length) heredocs = false
       }
+      if (!heredocs) i = start
       if (subs.length) cur += ' '; else seg()
     }
+    else if (c === '#' && (subs.length ? /[\s(]/.test(cmd[i - 1]) : !has)) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++ }
     else if (subs.length) {
       if (c === '(') subs[subs.length - 1]++
       else if (c === ')' && !subs[subs.length - 1]--) { subs.pop(); q = '"' }
       cur += c
     }
-    else if (c === '#' && !has) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++ }
-    else if ((c === '&' && /[<>]$/.test(cur)) || (c === '|' && cur.endsWith('>'))) add(c) // `2>&1`, `>|`
+    else if (redir === i - 1 && (c === '&' || (c === '|' && cmd[i - 1] === '>'))) add(c) // `2>&1`, `>|`
     else if (c === '&' && next === '>') { word(); add(c) }
     else if (c === ';' || c === '|' || c === '&' || c === '\n') seg()
     else if (/\s/.test(c)) word()
-    else add(c)
+    else { add(c); if (c === '<' || c === '>') redir = i }
   }
+  // An open quote at the end means this parser lost track: split crudely, so a push is stopped rather than missed.
+  if (q || subs.length) return cmd.split(/[;&|\n]+/).map(l => l.trim().split(/\s+/)).filter(l => l[0])
   seg()
   return out
 }
@@ -125,7 +132,7 @@ const moves = (sub, args) => ['checkout', 'switch', 'worktree'].includes(sub) ||
 // Each push segment with the folder it runs in (following `cd`, `git -C` and `~`) and the revisions it sends; segments
 // with OYC_DEFER=1 go to `deferred` instead. The hook runs before the whole command, so what an earlier part changes is
 // not visible yet: `split` is true when a git command before a push can create a commit (`commit`, `merge`, an alias…),
-// and `moved` has the folders to check when one only moves HEAD, a branch or a tag.
+// and `moved` has the folders and names to check when one only moves HEAD, a branch or a tag.
 // shortcut: `cd -`, `pushd`, variable folders and non-git commands that commit (`npm version`) are not followed;
 // the push is then checked in the last folder that was followed.
 function targets(command, cwd) {
@@ -144,7 +151,7 @@ function targets(command, cwd) {
     for (let i = 1; i < at; i++) if (t[i] === '-C' && t[i + 1] && !t[i + 1].includes('$')) d = expand(d, t[++i])
     const args = t.slice(at + 1)
     if (t[at] !== 'push') {
-      if (moves(t[at], args)) movedIn.push(d)
+      if (moves(t[at], args)) movedIn.push({ dir: d, revs: args.filter(a => !a.startsWith('-')) })
       else if (!HARMLESS.includes(t[at]) && !['branch', 'tag'].includes(t[at])) sawCommit = true
       continue
     }
@@ -152,7 +159,7 @@ function targets(command, cwd) {
     const revs = pushRevs(args)
     if (!revs.length) continue
     if (sawCommit) res.split = true
-    if (movedIn.length) res.moved.push(...movedIn, d)
+    if (movedIn.length) res.moved.push(...movedIn, { dir: d, revs })
     ;(deferred(raw) ? res.deferred : res.list).push({ dir: d, revs })
   }
   return res
@@ -189,8 +196,9 @@ function main() {
   if (typeof command !== 'string') return
   const res = targets(command, typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd())
   const FAILED = 'this push could not be checked (git failed or took too long). Shipping anyway.'
-  // Moving a branch creates no commit, so when every local commit has been asked about there is nothing to miss.
-  try { res.split = res.split || [...new Set(res.moved)].some(dir => s.unasked(dir, ['HEAD', '--branches', '--tags']).commits.length > 0) } catch { return notice(FAILED) }
+  let failed = false
+  // Moving a branch creates no commit, so when every local commit (and any commit named) has been asked about there is nothing to miss.
+  for (const { dir, revs } of res.moved) { try { res.split = res.split || s.unasked(dir, ['HEAD', '--branches', '--tags', ...revs]).commits.length > 0 } catch { failed = true } }
   if (res.split) {
     if (mode === 'warn') return notice('a push chained after a git command was not checked. Shipping anyway.')
     return deny('run the push as its own command, after the git commands before it. The hook checks before a command runs, so what those commands change would ship without its questions.')
@@ -199,7 +207,6 @@ function main() {
   for (const { dir, revs } of res.deferred) { try { s.markDeferred(dir, revs) } catch {} }
   const byDir = new Map()
   for (const { dir, revs } of res.list) byDir.set(dir, [...(byDir.get(dir) || []), ...revs])
-  let failed = false
   const pending = [...byDir].map(([dir, revs]) => { try { return pendingIn(dir, revs) } catch { failed = true } }).filter(Boolean)
   if (!pending.length) return failed && notice(FAILED)
   if (mode === 'warn') return notice('new commits not yet asked about. Shipping anyway.')
