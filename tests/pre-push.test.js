@@ -71,9 +71,14 @@ test('a push is not hidden by text that looks like a heredoc, a quote or a redir
   for (const c of [`${lost} && git push`, `${lost} && git commit -m x && git push`]) assert.equal(tg(c).split, true, c)
   assert.equal(tg(lost).split, false)
 })
+test('a push or a commit inside $(…) is not missed; its cd does not move the push after it', () => {
+  for (const c of ['out=$(cd x && git push 2>&1)', 'out=$(git push 2>&1); echo $out', 'echo "$(echo "$(git push)")"', 'X=$(cd a; git commit -m y); git push']) assert.equal(tg(c).split, true, c)
+  for (const c of ['D=$(cd /a && pwd) && git push', 'H=$(git rev-parse HEAD) && git push', 'X=$(git push --dry-run) && git push', 'git push -o "$(echo "about git push")"']) { const r = tg(c); assert.deepEqual([r.split, r.list.map(e => e.dir)], [false, ['/x']], c) }
+  assert.equal(tg('git commit -m "$(cat <<\'EOF\'\nhow to git push\n\ngit push\nEOF\n)"').split, false)
+})
 test('long commands are parsed quickly', () => {
   const t = Date.now()
-  for (const c of [`echo "<<${'X'.repeat(45000)}"\n${'x\n'.repeat(1e5)}`, `cat <<EOF\n${'x\n'.repeat(1e5)}`, '"$('.repeat(5e4), 'cat <<A\n'.repeat(5e4)]) segments(c)
+  for (const c of [`echo "<<${'X'.repeat(45000)}"\n${'x\n'.repeat(1e5)}`, `cat <<EOF\n${'x\n'.repeat(1e5)}`, '"$('.repeat(5e4), 'cat <<A\n'.repeat(5e4), '$('.repeat(2e4) + ')'.repeat(2e4)]) segments(c)
   assert.ok(Date.now() - t < 2000)
 })
 test('segments and norm', () => {

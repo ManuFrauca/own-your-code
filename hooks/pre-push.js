@@ -7,9 +7,9 @@ const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))/y
 
 // Quote-aware split into command segments of tokens. Parses only; never runs anything.
 // Drops `# comments` and heredoc bodies, and joins `\`-newline continuations.
-// shortcut: not gated, fail open: subshells `( )`, `{ }`, `if`/`then`/`while`/`do`/`!` prefixes, `$(...)`, `sh -c` bodies,
+// shortcut: not gated, fail open: subshells `( )`, `{ }`, `if`/`then`/`while`/`do`/`!` prefixes, backticks, `sh -c` bodies,
 // git aliases, and a redirection before the command (`>/dev/null git push`).
-function segments(cmd) {
+function segments(cmd, depth = 0) {
   cmd = cmd.replace(CURRENT, 'HEAD')
   // subs: one entry per open `$(`, which is part of one word and inside which quotes start afresh: the parentheses open
   // in it, and the quote to go back to.
@@ -17,7 +17,13 @@ function segments(cmd) {
   const word = () => { if (has) toks.push(cur); cur = ''; has = false }
   const seg = () => { word(); if (toks.length) out.push(toks); toks = [] }
   const add = x => { cur += x; has = true }
-  const open = () => { subs.push({ depth: 0, q }); q = null; add('$(') }
+  const open = i => { subs.push({ depth: 0, q, from: i + 2 }); q = null; add('$(') }
+  // A push inside `$(…)` cannot be followed (its `cd` ends with it), so it counts as lost; other git commands in it run first.
+  const inner = body => {
+    const parts = depth < 9 ? segments(body, depth + 1) : Object.assign([], { lost: true })
+    if (parts.lost || parts.some(p => { const t = norm(p), at = subAt(t); return at > 0 && t[at] === 'push' && !isDryRun(t.slice(at + 1)) })) out.lost = true
+    out.push(...parts.filter(p => norm(p)[0] === 'git'))
+  }
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i], next = cmd[i + 1]
     if (q === "'") { if (c === q) q = null; else cur += c }
@@ -25,7 +31,7 @@ function segments(cmd) {
     else if (c === '\\' && next !== undefined) { add(next); i++ }
     else if (q) {
       if (c === q) q = null
-      else if (c === '$' && next === '(') { open(); i++ }
+      else if (c === '$' && next === '(') { open(i); i++ }
       else cur += c
     }
     else if (c === '"' || c === "'") { q = c; has = true }
@@ -51,21 +57,21 @@ function segments(cmd) {
     else if (c === '#' && (subs.length ? /[\s(]/.test(cmd[i - 1]) : !has)) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++ }
     else if (subs.length) {
       const sub = subs[subs.length - 1]
-      if (c === '$' && next === '(') { open(); i++; continue }
+      if (c === '$' && next === '(') { open(i); i++; continue }
       if (c === '(') sub.depth++
-      else if (c === ')' && !sub.depth--) q = subs.pop().q
+      else if (c === ')' && !sub.depth--) { q = subs.pop().q; if (!subs.length) inner(cmd.slice(sub.from, i)) }
       cur += c
     }
     else if (redir === i - 1 && (c === '&' || (c === '|' && cmd[i - 1] === '>'))) add(c) // `2>&1`, `>|`
     else if (c === '&' && next === '>') { word(); add(c) }
-    else if (c === '$' && next === '(') { open(); i++ }
+    else if (c === '$' && next === '(') { open(i); i++ }
     else if (c === ';' || c === '|' || c === '&' || c === '\n') seg()
     else if (/\s/.test(c)) word()
     else { add(c); if (c === '<' || c === '>') redir = i }
   }
   seg()
   // An open quote at the end means this parser lost track, perhaps with a push inside it.
-  if (q || subs.length) out.lost = /\bgit\b.*\bpush\b/.test(cmd)
+  if (q || subs.length) out.lost = out.lost || /\bgit\b.*\bpush\b/.test(cmd)
   return out
 }
 
