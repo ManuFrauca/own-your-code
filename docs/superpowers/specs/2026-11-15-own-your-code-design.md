@@ -1,5 +1,7 @@
 # own-your-code — design
 
+> Design history. Version 0.1 ships only the short format and the questions before a push; the project folder, recall, rehearsal, shared mode and deploy commands described here were removed. See the README for current behaviour.
+
 Status: draft for approval · 2026-11-15 · working name, may change
 
 ## Intent

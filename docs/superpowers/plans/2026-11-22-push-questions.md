@@ -1,5 +1,7 @@
 # Push Questions Implementation Plan
 
+> Design history. Version 0.1 ships only the short format and the questions before a push; the project folder, recall, rehearsal, shared mode and deploy commands described here were removed. See the README for current behaviour.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ask the understanding questions once per push, in a dialog, instead of once per task as the last line of a reply.

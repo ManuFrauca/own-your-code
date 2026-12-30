@@ -1,5 +1,7 @@
 # Questions at push time, in a dialog
 
+> Design history. Version 0.1 ships only the short format and the questions before a push; the project folder, recall, rehearsal, shared mode and deploy commands described here were removed. See the README for current behaviour.
+
 Date: 2026-11-22. Short design (a change to the 2026-11-15 design).
 
 ## Why

@@ -1,5 +1,7 @@
 # own-your-code Implementation Plan
 
+> Design history. Version 0.1 ships only the short format and the questions before a push; the project folder, recall, rehearsal, shared mode and deploy commands described here were removed. See the README for current behaviour.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Claude Code plugin (plus a portable rules file for other agents) that makes the agent explain what it builds in a short human format, asks one closing question per real task, and brings skipped understanding back before production and before meetings.
