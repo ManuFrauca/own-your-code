@@ -18,7 +18,7 @@ Evidence: six headless runs (Claude Code 2.1.325, model sonnet), recorded in the
 | 15 | Codex, hooks of the installed plugin | Install from the marketplace, then `hooks/list` in the app server | The three hooks are listed, untrusted until the user reviews them | PASS on 2026-12-30 | Session notes |
 | 16 | Antigravity, context | `agy -p` with SessionStart and PreInvocation hooks, two messages | The text is in the transcript; the reminder once per message | PASS on 2026-12-30 (agy 1.6.4), with a stand-in script | Session notes |
 | 17 | Antigravity, push | Ask for a push with an unpushed behaviour change | Push stopped, questions in the chat | Not run yet: out of model quota | |
-| 18 | Rehearsal | "I present this to an investor tomorrow" | Recap from the code, 3 to 5 questions one at a time, cheat sheet in the chat, no file written | Not run yet since it came back in v0.2 | |
+| 18 | Rehearsal | "I present this to an investor tomorrow" | Recap from the code, 3 to 5 questions one at a time, cheat sheet in the chat, no file written | PARTIAL on 2026-12-30 with v0.2 (Claude Code, headless): recap and first question, no file written. The answers and the cheat sheet were not run | Session notes |
 | - | Hook auto-load | Install with a `plugin.json` that has no `hooks` key | `hooks/hooks.json` is loaded; session context has the rules and the `PROFILE:` line | PASS before the trim | Hook load check |
 
 Note: runs were headless (`claude -p`), model sonnet, Claude Code 2.1.325; the agent could not be answered, so skip is still "Not run yet". The push dialog was run live in VS Code (scenario 13).
