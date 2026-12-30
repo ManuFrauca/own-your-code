@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
 const { tmp, home, gitEnv } = require('./helpers')
 const HOOK = path.join(__dirname, '..', 'hooks', 'session-start.js')
-const RULES = fs.readFileSync(path.join(__dirname, '..', 'rules', 'core.md'), 'utf8').trimEnd()
+const RULES = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8').trimEnd()
 
 const spawn = (env, input = '{}') => spawnSync('node', [HOOK], { input, encoding: 'utf8', env: { ...gitEnv(), ...env } })
 // Context after the rules, which themselves mention PROFILE.
@@ -34,6 +34,11 @@ test('a symlinked profile is skipped', () => {
 test('declined profile: one line', () => assert.equal(tail(home({ 'profile.md': ' declined\n' })), '\nPROFILE: declined — do not ask'))
 test('CI or OYC_DISABLE=1: silent', () => {
   for (const e of [{ CI: '1' }, { OYC_DISABLE: '1' }]) { const r = spawn(e); assert.equal(r.status, 0); assert.equal(r.stdout, '') }
+})
+test('Antigravity gets the same text in its own format', () => {
+  const r = spawn({}, JSON.stringify({ hookEventName: 'SessionStart', conversationId: 'c', cwd: '/x' }))
+  const { injectSteps: [step], ...rest } = JSON.parse(r.stdout); assert.deepEqual(rest, {})
+  assert.equal(step.systemMessage.systemMessage, `${RULES}\nPROFILE: missing — ask for it once, as the rules say`)
 })
 test('hooks.json wires SessionStart and PreToolUse Bash', () => {
   const h = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8')).hooks

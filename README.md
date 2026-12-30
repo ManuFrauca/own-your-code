@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-14213D?style=flat-square"></a>
-  <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-F2A93B?style=flat-square">
+  <img alt="Works with Claude Code, Codex and Antigravity" src="https://img.shields.io/badge/Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-plugin-F2A93B?style=flat-square">
   <img alt="Node 18+" src="https://img.shields.io/badge/node-%E2%89%A518-14213D?style=flat-square">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-6A8E7F?style=flat-square">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-6A8E7F?style=flat-square">
@@ -76,23 +76,49 @@ There are no candidate answers to pick from: you answer in your own words, becau
 
 ## Install
 
-In Claude Code, on macOS or Linux:
+On macOS or Linux, with git and Node.js 18 or later.
+
+**Claude Code**
 
 ```
 /plugin marketplace add ManuFrauca/own-your-code
 /plugin install own-your-code@own-your-code
 ```
 
-For other agents: copy `rules/core.md` into the agent's instructions file. The short format, explained questions and explanation modes then work as instructions. The questions before a push do not happen there, because they need the push hook.
+**Codex**
+
+```
+codex plugin marketplace add ManuFrauca/own-your-code
+codex plugin add own-your-code@own-your-code
+```
+
+Then open Codex, run `/hooks`, and review and trust the three hooks. Codex skips them until you do, and again after an update that changes them.
+
+**Antigravity**
+
+```
+agy plugin install https://github.com/ManuFrauca/own-your-code
+```
+
+**Other agents:** copy `RULES.md` into the agent's instructions file. The short format, explained questions and explanation modes then work as instructions. The questions before a push do not happen there, because they need the push hook.
+
+| | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Short format, reminder on every prompt | yes | yes | yes |
+| Push stopped until you are asked | yes | yes | yes, not yet seen in a live session |
+| Where the questions appear | dialog | Codex's question tool, or the chat | the chat |
+| Notice in `warn` mode | yes | yes | no: the push goes ahead silently |
+| Rehearsal | yes | yes | yes |
 
 ## How it works
 
-Four moments:
+Five moments:
 
 1. **Plan.** The agent presents plans in a short format: what will exist, the steps, the decision you must make, the main risk. No question.
 2. **Agent questions.** When the agent asks you to decide something, it explains first: what is asked, why it matters, what each option implies. Say "I don't get it" and it re-explains in a different mode (bullets, plain language, analogy, diagram), never the same text longer.
 3. **Work finished.** A one-screen explanation: what it does now, how it works with a file for each piece, the decision, where it can break. No question at the end, so nothing gets lost under a long reply.
-4. **Before a push.** The agent stops and asks 1 to 3 questions about the commits it has not asked about yet, in one dialog, phrased as a reviewer would ask them. You answer, ask for an explanation, or skip. The agent checks your answer against the code and corrects it; it does not praise a wrong answer and gives no grades. Then it pushes.
+4. **Before a push.** The agent stops and asks 1 to 3 questions about the commits it has not asked about yet, all together, phrased as a reviewer would ask them. You answer, ask for an explanation, or skip. The agent checks your answer against the code and corrects it; it does not praise a wrong answer and gives no grades. Then it pushes.
+5. **Before the meeting.** Tell the agent who will be asking ("I present this to an investor tomorrow"). It recaps what was built from the code, plays that person with 3 to 5 questions, and ends with a one-page cheat sheet in the chat. Nothing is saved unless you ask.
 
 A push whose new commits change no behaviour (docs, text, configuration, formatting) asks nothing.
 
@@ -105,7 +131,7 @@ The agent changes these when you ask ("only warn me before pushes"), or you can 
 | `mode` | One word. `gate` (default): stop the push and ask. `warn`: let it through and show a notice. `off`: no check before a push. |
 | `profile.md` | Your self-description (role, how technical you are), so explanations fit you. The agent asks for it once. `declined` means do not ask. |
 
-`OYC_DISABLE=1` turns the whole plugin off for a session. To avoid an approval prompt each time, allow the `node …/bin/oyc.js asked` command in your Claude Code permissions.
+`OYC_DISABLE=1` turns the whole plugin off for a session. To avoid an approval prompt each time, allow the `node …/bin/oyc.js asked` command in your agent's permissions. In Codex that command writes in `.git`, which its sandbox protects, so it asks for the same approval as a commit.
 
 ## Questions before a push
 
@@ -113,8 +139,8 @@ In any git repository, when the agent is about to run `git push`, a hook acts be
 
 - **The asked list.** One commit SHA per line in `own-your-code-asked` inside the repository's git folder (`.git`), shared by its worktrees and never pushed. The agent adds to it after the questions, answered or skipped; everything a listed commit builds on counts as asked. Commits already on a remote are not asked about, so a rebase onto a teammate's work does not ask about their commits, except those pushed earlier with `OYC_DEFER=1` (see below). A rebase or an amend makes new SHAs for your own commits, so the next push is checked again; if the changes are minor, the agent should decide to ask nothing.
 - **One command at a time.** A push chained after a git command that can create a commit (`git commit … && git push`, also `merge`, `pull`, an alias…) is stopped and the agent is told to run the push on its own, because the hook runs before the whole command and would not see the new commit. Commands that only read or stage (`status`, `fetch`, `add`…) are fine before a push. Commands that move a branch or a tag (`switch`, `checkout`, `tag v1`…) are fine too, unless some local commit has not been asked about yet.
-- **No one to ask.** A subagent, or a run with nobody at the screen, retries with `OYC_DEFER=1` directly before `git push` (for example `cd <repo> && OYC_DEFER=1 git push`). The hook lets it through and notes those commits in `own-your-code-deferred` next to the asked list, so the main session asks about them at its next push, even though they are on the remote by then.
-- **The way out.** Skip in the dialog, tell the agent to stop asking for the rest of the session, or set `mode` to `warn` or `off`.
+- **No one to ask.** A subagent, or a run with nobody at the screen (`claude -p`), retries with `OYC_DEFER=1` directly before `git push` (for example `cd <repo> && OYC_DEFER=1 git push`). The hook lets it through and notes those commits in `own-your-code-deferred` next to the asked list, so the main session asks about them at its next push, even though they are on the remote by then.
+- **The way out.** Answer "Skip", tell the agent to stop asking for the rest of the session, or set `mode` to `warn` or `off`.
 
 It does nothing when: the folder is not a git repository or has no commits, every commit the push sends is already asked about or on a remote (and no deferred commit is waiting), the push only deletes (`--delete`, `:branch`), the command is not a push (`git push --dry-run` does not count), `CI` is set, `OYC_DISABLE=1`, or something goes wrong (it fails open; if git fails or takes over 8 seconds you see a notice).
 
@@ -146,7 +172,10 @@ What the code guarantees, and no more:
 
 - No study has tested any of this with agentic coding tools. The design extrapolates from learning-science and AI-assistance research.
 - Effect sizes in the research behind it mostly come from summaries; check the original before quoting a figure.
-- Outside Claude Code there are no questions before a push (they need the hook).
+- Outside Claude Code, Codex and Antigravity there are no questions before a push (they need the hook).
+- Seen in live sessions of version 0.2: Codex CLI 0.180 stopping a push, asking in the chat, correcting a wrong answer, recording it and pushing; Claude Code in a headless run deferring the questions.
+- Antigravity 1.6: the plugin installs, its real hook input is what the tests use, and the text the hooks add reaches the conversation. The stop itself follows its documentation and has not been seen live.
+- In automation with Codex (`codex exec`) or Antigravity (`agy -p`), the agent may ask in its final message and leave the push undone. Set `OYC_DISABLE=1` or `CI` there.
 - Observed in headless runs (`claude -p`, Claude Code 2.1.325): the short format for plans and finished work, and coexistence with ponytail and the Concise output style. Run once in a live VS Code session: the push dialog, first with candidate answers and then with free-text answers, corrected and pushed (scenario 13). Not run yet: skipping, and a subagent's deferred push (see `tests/scenarios.md`).
 - In headless runs (`claude -p`) the hook still applies unless `CI` or `OYC_DISABLE=1` is set.
 - Other plugins and output styles that ask for short answers can push the format out. A per-prompt reminder counters this: a live run with ponytail, the Concise style and a personal CLAUDE.md first dropped the format, and after the reminder the format held for both plans and finished work (the Concise style still adds a leading sentence).

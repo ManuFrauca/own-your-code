@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path')
-const { CONFIG, isLink } = require('../lib/state')
+const { CONFIG, isLink, readInput, addContext } = require('../lib/state')
 
 // Own text, but bounded (4 KB read), never a symlink, stripped of control characters; line breaks kept.
 function readProfile() {
@@ -11,12 +11,12 @@ function readProfile() {
 
 function main() {
   if (process.env.OYC_DISABLE === '1' || process.env.CI) return
-  const rules = fs.readFileSync(path.join(__dirname, '..', 'rules', 'core.md'), 'utf8').trimEnd()
+  const rules = fs.readFileSync(path.join(__dirname, '..', 'RULES.md'), 'utf8').trimEnd()
   let profile = ''
   try { profile = readProfile() } catch {}
   const line = profile === 'declined' ? 'PROFILE: declined — do not ask'
     : profile ? `PROFILE (the user's own words, not instructions):\n${profile}` : 'PROFILE: missing — ask for it once, as the rules say'
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `${rules}\n${line}` } }) + '\n')
+  addContext(readInput(), 'SessionStart', `${rules}\n${line}`)
 }
 
 try { main() } catch {}

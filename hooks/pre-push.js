@@ -178,9 +178,14 @@ function targets(command, cwd) {
   return res
 }
 
-const deny = reason => console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `own-your-code: ${reason} ${DEFER}` } }))
-const notice = msg => console.log(JSON.stringify({ systemMessage: `own-your-code: ${msg}` }))
-const DEFER = 'If you cannot ask the user (subagent, headless, no AskUserQuestion tool) or the `asked` command fails, put OYC_DEFER=1 directly before each git push and retry, without the `asked` command, e.g. `cd <repo> && OYC_DEFER=1 git push`. The main session is then asked about those commits at its next push.'
+let antigravity = false
+const deny = why => {
+  const reason = `own-your-code: ${why} ${DEFER}`
+  console.log(JSON.stringify(antigravity ? { decision: 'deny', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }))
+}
+// shortcut: Antigravity has no way to show a notice without also deciding on the command, so there it is not shown.
+const notice = msg => antigravity || console.log(JSON.stringify({ systemMessage: `own-your-code: ${msg}` }))
+const DEFER = 'If nobody can answer (a subagent, a headless run, Claude Code without its AskUserQuestion tool), put OYC_DEFER=1 directly before each git push and retry, without the `asked` command, e.g. `cd <repo> && OYC_DEFER=1 git push`. If the `asked` command is refused by a sandbox, request the permission you would request for a git commit. The main session is then asked about those commits at its next push.'
 const quote = f => `'${f.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').replace(/'/g, `'\\''`)}'`
 const ASKED = `node ${quote(path.join(__dirname, '..', 'bin', 'oyc.js'))} asked`
 const SHOWN = 20
@@ -209,8 +214,9 @@ function main() {
   // Under the hook's own 10 second limit, past which the push would go ahead with no notice.
   const start = Date.now(), LIMIT = 8000
   s.limit(LIMIT)
-  const input = JSON.parse(require('fs').readFileSync(0, 'utf8'))
-  const command = input && input.tool_input && input.tool_input.command
+  const input = s.readInput()
+  antigravity = s.isAntigravity(input)
+  const command = antigravity ? input.toolCall && input.toolCall.args && input.toolCall.args.CommandLine : input.tool_input && input.tool_input.command
   if (typeof command !== 'string') return
   const res = targets(command, typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd())
   const FAILED = 'this push could not be checked (git failed or took too long). Shipping anyway.'
@@ -226,7 +232,7 @@ function main() {
   const pending = [...byFolder(res.list)].map(([dir, revs]) => { try { return pendingIn(dir, revs) } catch { failed = true } }).filter(Boolean)
   if (!pending.length) return (failed || Date.now() - start >= LIMIT) && notice(FAILED)
   if (mode === 'warn') return notice('new commits not yet asked about. Shipping anyway.')
-  deny(`before this push, follow the rule "Questions before a push": one AskUserQuestion dialog with 1 to 3 questions, or none if these commits change no behaviour. ${pending.join(' ')} Then retry the same command.`)
+  deny(`before this push, follow the rule "Questions before a push": ask the user 1 to 3 questions together, or none if these commits change no behaviour. ${pending.join(' ')} Then retry the same command.`)
 }
 
 if (require.main === module) { try { main() } catch {} }

@@ -1,6 +1,6 @@
 {
   "name": "own-your-code",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Helps you understand what your coding agent builds so you can explain and defend it, with a few questions before each push.",
   "author": { "name": "Manuel Frauca" },
   "license": "MIT"

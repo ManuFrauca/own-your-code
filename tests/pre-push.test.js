@@ -111,8 +111,15 @@ const withRemote = () => {
 test('unasked commit: denied with the exact reason; silent after the command it gives', () => {
   const d = repo(), sha = head(d), out = run(d, 'git push'), o = JSON.parse(out).hookSpecificOutput
   assert.equal(o.hookEventName, 'PreToolUse'); assert.equal(o.permissionDecision, 'deny')
-  assert.ok(o.permissionDecisionReason.startsWith(`own-your-code: before this push, follow the rule "Questions before a push": one AskUserQuestion dialog with 1 to 3 questions, or none if these commits change no behaviour. Repository: ${JSON.stringify(d)}. To ask about: 1 commit(s): \`git log --oneline --stat ${sha}\`. Afterwards run, as its own command in that repository: \`node '${OYC}' asked ${sha}\`. Then retry the same command. If you cannot ask`))
+  assert.ok(o.permissionDecisionReason.startsWith(`own-your-code: before this push, follow the rule "Questions before a push": ask the user 1 to 3 questions together, or none if these commits change no behaviour. Repository: ${JSON.stringify(d)}. To ask about: 1 commit(s): \`git log --oneline --stat ${sha}\`. Afterwards run, as its own command in that repository: \`node '${OYC}' asked ${sha}\`. Then retry the same command. If nobody can answer`))
   obey(d, out); assert.equal(run(d, 'git push'), '')
+})
+test('Antigravity: its fields are read and the push is denied in its format; it never sees a notice', () => {
+  const d = repo(), raw = JSON.stringify({ hookEventName: 'PreToolUse', cwd: d, conversationId: 'c', stepIdx: 2, toolCall: { id: 'x', name: 'run_command', args: { CommandLine: 'git push', WaitMsBeforeAsync: 5000 } } })
+  const o = JSON.parse(run(d, { raw })); assert.deepEqual(Object.keys(o), ['decision', 'reason']); assert.equal(o.decision, 'deny')
+  assert.equal(o.reason, reason(run(d, 'git push')))
+  assert.equal(run(d, { raw }, { HOME: home({ mode: 'warn' }) }), '')
+  assert.equal(run(d, { raw: raw.replace('git push', 'git status') }), ''); assert.equal(run(d, { raw: '{"hookEventName":"PreToolUse"}' }), '')
 })
 test('every unasked commit is listed, however many there are, and none already asked', () => {
   const d = repo(); asked(d); const first = commit(d, 'behaviour'); for (let i = 0; i < 25; i++) commit(d, 'docs')
