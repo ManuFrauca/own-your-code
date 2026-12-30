@@ -68,8 +68,8 @@ test('a push is not hidden by text that looks like a heredoc, a quote or a redir
   for (const c of ['x=1; echo $((1<<x))\ngit push', 'cat <<EOF\nnever closed\ngit push', 'echo "$(ls # it\'s\n)" && git push', 'echo a\\>& git push', 'echo "a>"& git push', 'echo "a>"| git push'])
     assert.equal(tg(c).list.length, 1, c)
   const lost = 'echo "$(case x in x) echo "it\'s";; esac)"' // valid shell that this parser cannot follow
-  assert.deepEqual(tg(`cd "/a b" && ${lost} && git push`).moved, [{ dir: '/a b', revs: [] }])
-  assert.equal(tg(`git commit -m x && ${lost} && git push`).split, true); assert.deepEqual(tg(lost).moved, [])
+  for (const c of [`${lost} && git push`, `${lost} && git commit -m x && git push`]) assert.equal(tg(c).split, true, c)
+  assert.equal(tg(lost).split, false)
 })
 test('long commands are parsed quickly', () => {
   const t = Date.now()

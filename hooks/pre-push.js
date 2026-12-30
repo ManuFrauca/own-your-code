@@ -131,7 +131,7 @@ const moves = (sub, args) => ['checkout', 'switch', 'worktree'].includes(sub) ||
 
 // Each push segment with the folder it runs in (following `cd`, `git -C` and `~`) and the revisions it sends; segments
 // with OYC_DEFER=1 go to `deferred` instead. The hook runs before the whole command, so what an earlier part changes is
-// not visible yet: `split` is true when a git command before a push can create a commit (`commit`, `merge`, an alias…),
+// not visible yet: `split` is true when a git command before a push can create a commit (`commit`, `merge`, an alias…) or the parser lost track,
 // and `moved` has the folders and names to check when one only moves HEAD, a branch or a tag.
 // shortcut: `cd -`, `pushd`, variable folders and non-git commands that commit (`npm version`) are not followed;
 // the push is then checked in the last folder that was followed.
@@ -163,7 +163,7 @@ function targets(command, cwd) {
     if (movedIn.length) res.moved.push(...movedIn, { dir: d, revs })
     ;(deferred(raw) ? res.deferred : res.list).push({ dir: d, revs })
   }
-  if (parts.lost) { res.split = res.split || sawCommit; res.moved.push(...movedIn, { dir, revs: [] }) }
+  if (parts.lost) res.split = true
   return res
 }
 
