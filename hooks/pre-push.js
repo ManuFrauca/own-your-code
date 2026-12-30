@@ -1,31 +1,57 @@
 const os = require('os'), path = require('path')
 const s = require('../lib/state')
 
-// A heredoc: its operator, the rest of that line (kept, $3) and its body up to the closing word.
-const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)\\?([A-Za-z_][\w.-]*)\1([^\n]*)\n(?:[^\n]*\n)*?\t*\2(?=\n|$)/
 // `$(git branch --show-current)` and its equivalents name the current branch.
 const CURRENT = /\$\(\s*git\s+(?:branch\s+--show-current|rev-parse\s+--abbrev-ref\s+HEAD|symbolic-ref\s+--short\s+HEAD)\s*\)/g
+const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))/y
 
 // Quote-aware split into command segments of tokens. Parses only; never runs anything.
 // Drops `# comments` and heredoc bodies, and joins `\`-newline continuations.
 // shortcut: not gated, fail open: subshells `( )`, `{ }`, `if`/`then`/`while`/`do`/`!` prefixes, `$(...)`, `sh -c` bodies,
 // git aliases, and a redirection before the command (`>/dev/null git push`).
 function segments(cmd) {
-  while (HEREDOC.test(cmd)) cmd = cmd.replace(HEREDOC, '$3')
   cmd = cmd.replace(CURRENT, 'HEAD')
-  const out = []; let toks = [], cur = '', has = false, q = null
+  // subs: one entry per open `"$(`, inside which quotes start afresh; its value counts the parentheses open in it.
+  const out = [], docs = [], subs = []; let toks = [], cur = '', has = false, q = null
   const word = () => { if (has) toks.push(cur); cur = ''; has = false }
   const seg = () => { word(); if (toks.length) out.push(toks); toks = [] }
+  const add = x => { cur += x; has = true }
   for (let i = 0; i < cmd.length; i++) {
-    const c = cmd[i]
-    if (q) { if (c === q) q = null; else if (c === '\\' && q === '"' && i + 1 < cmd.length) cur += cmd[++i]; else cur += c }
+    const c = cmd[i], next = cmd[i + 1]
+    if (q === "'") { if (c === q) q = null; else cur += c }
+    else if (c === '\\' && next === '\n') i++
+    else if (c === '\\' && next !== undefined) { add(next); i++ }
+    else if (q) {
+      if (c === q) q = null
+      else if (c === '$' && next === '(') { subs.push(0); q = null; cur += '$('; i++ }
+      else cur += c
+    }
     else if (c === '"' || c === "'") { q = c; has = true }
-    else if (c === '\\' && cmd[i + 1] === '\n') i++
-    else if (c === '\\' && i + 1 < cmd.length) { cur += cmd[++i]; has = true }
+    else if (c === '<' && next === '<') {
+      HEREDOC.lastIndex = i
+      const m = cmd[i + 2] !== '<' && cmd.match(HEREDOC)
+      if (m) { docs.push({ tabs: m[1], end: m[2] || m[3] || m[4] }); i = HEREDOC.lastIndex - 1 } else { add('<<<'); i += cmd[i + 2] === '<' ? 2 : 1 }
+    }
+    else if (c === '\n' && docs.length) {
+      // Skip each pending heredoc body, up to its closing word on a line of its own.
+      for (const d of docs.splice(0)) for (let line = null; line !== d.end && i < cmd.length;) {
+        const n = cmd.indexOf('\n', i + 1), to = n < 0 ? cmd.length : n
+        line = cmd.slice(i + 1, to); if (d.tabs) line = line.replace(/^\t+/, '')
+        i = to
+      }
+      if (subs.length) cur += ' '; else seg()
+    }
+    else if (subs.length) {
+      if (c === '(') subs[subs.length - 1]++
+      else if (c === ')' && !subs[subs.length - 1]--) { subs.pop(); q = '"' }
+      cur += c
+    }
     else if (c === '#' && !has) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++ }
+    else if ((c === '&' && /[<>]$/.test(cur)) || (c === '|' && cur.endsWith('>'))) add(c) // `2>&1`, `>|`
+    else if (c === '&' && next === '>') { word(); add(c) }
     else if (c === ';' || c === '|' || c === '&' || c === '\n') seg()
     else if (/\s/.test(c)) word()
-    else { cur += c; has = true }
+    else add(c)
   }
   seg()
   return out
@@ -61,7 +87,7 @@ const expand = (dir, p) => path.resolve(dir, p.replace(/^~(?=$|\/)/, os.homedir(
 // OYC_DEFER=1 counts only directly before the push segment, not before an earlier `cd`.
 const deferred = raw => raw.slice(0, raw.length - norm(raw).length).includes('OYC_DEFER=1')
 
-// Revisions a push sends. Known forms map exactly: no refspec → HEAD, a named source → that source, `--tags` → every
+// Revisions a push sends. Known forms map exactly: no refspec → `--default`, a named source → that source, `--tags` → every
 // tag, a delete (`--delete`, `:name`) → nothing. `:` (matching) and names that do not resolve (`"$BRANCH"`, see
 // s.unasked) → every local branch: commits already on a remote are not asked about, so the cost of not understanding a
 // push is asking about unpushed local work.
@@ -74,7 +100,7 @@ function pushRevs(args) {
   let repoOpt = false
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
-    if (/^\d*[<>]/.test(a)) { if (/^\d*[<>]+$/.test(a)) i++; continue }
+    if (/^(\d*|&)[<>]/.test(a)) { if (/^(\d*|&)[<>]+[&|]?$/.test(a)) i++; continue }
     if (a === '--') { pos.push(...args.slice(i + 1)); break }
     if (a === '--delete' || a === '-d') return []
     if (a === '--all' || a === '--branches') sets.push('--branches')
@@ -87,31 +113,24 @@ function pushRevs(args) {
   const refs = (repoOpt ? pos : pos.slice(1)).filter(r => r !== 'tag')
   const srcs = refs.filter(r => !/^\+?:./.test(r)).flatMap(sourceOf)
   if (refs.length && !srcs.length && !sets.length) return []
-  return [...sets, ...(refs.length || sets.length ? srcs : ['HEAD'])]
+  return [...sets, ...(refs.length || sets.length ? srcs : ['--default'])]
 }
 
-// Subcommands that never create a commit or move a branch, so a push after them in one command needs no split.
-// Anything else (`commit`, `merge`, an alias…) does.
-const HARMLESS = ['status', 'log', 'diff', 'show', 'fetch', 'remote', 'rev-parse', 'rev-list', 'branch', 'tag', 'ls-files', 'ls-remote', 'add', 'rm', 'mv',
-  'restore', 'clean', 'stash', 'config', 'describe', 'shortlog', 'blame', 'grep', 'reflog', 'worktree', 'for-each-ref', 'merge-base', 'cat-file', 'gc', 'help', 'version', 'lfs']
-
-// The branch that `git checkout`/`git switch` leaves checked out, so a push later in the same command is checked on it.
-function moveHead(at, args, isCommit) {
-  if (args.includes('--')) return
-  const n = args.findIndex(a => /^-\w*[bBcC]$|^--(force-)?create$/.test(a)), rest = n < 0 ? args : args.slice(n + 2)
-  const to = rest.find(a => a === '-' || !a.startsWith('-')), rev = to === '-' ? '@{-1}' : to
-  if (rev && isCommit(rev)) at.head = at.made.get(rev) || rev // otherwise a path, or a branch that exists only on the remote
-  if (n >= 0) at.made.set(args[n + 1], at.head)
-}
+// Subcommands that never create a commit or move a branch, so a push after them in one command is checked as usual.
+const HARMLESS = ['status', 'log', 'diff', 'show', 'fetch', 'remote', 'rev-parse', 'rev-list', 'ls-files', 'ls-remote', 'add', 'rm', 'mv',
+  'restore', 'clean', 'stash', 'config', 'describe', 'shortlog', 'blame', 'grep', 'reflog', 'for-each-ref', 'merge-base', 'cat-file', 'gc', 'help', 'version', 'lfs']
+// These move HEAD, a branch or a tag, but only among commits that exist already. `git branch` and `git tag` just list without a name.
+const moves = (sub, args) => ['checkout', 'switch', 'worktree'].includes(sub) || (['branch', 'tag'].includes(sub) && args.some(a => !a.startsWith('-')))
 
 // Each push segment with the folder it runs in (following `cd`, `git -C` and `~`) and the revisions it sends; segments
-// with OYC_DEFER=1 go to `deferred` instead. Returns { split: true } when a git command that can create a commit runs
-// before a push in the same command: the hook runs before the whole command, so that commit would not be seen.
+// with OYC_DEFER=1 go to `deferred` instead. The hook runs before the whole command, so what an earlier part changes is
+// not visible yet: `split` is true when a git command before a push can create a commit (`commit`, `merge`, an alias…),
+// and `moved` has the folders to check when one only moves HEAD, a branch or a tag.
 // shortcut: `cd -`, `pushd`, variable folders and non-git commands that commit (`npm version`) are not followed;
 // the push is then checked in the last folder that was followed.
-function targets(command, cwd, isCommit = s.commitOf) {
-  let dir = cwd, sawGit = false
-  const list = [], deferredList = [], heads = new Map()
+function targets(command, cwd) {
+  let dir = cwd, sawCommit = false
+  const res = { list: [], deferred: [], split: false, moved: [] }, movedIn = []
   for (const raw of segments(command)) {
     const t = norm(raw)
     if (t[0] === 'cd') {
@@ -123,35 +142,42 @@ function targets(command, cwd, isCommit = s.commitOf) {
     if (at < 0 || at >= t.length) continue
     let d = dir
     for (let i = 1; i < at; i++) if (t[i] === '-C' && t[i + 1] && !t[i + 1].includes('$')) d = expand(d, t[++i])
-    if (!heads.has(d)) heads.set(d, { head: 'HEAD', made: new Map() })
-    const here = heads.get(d), args = t.slice(at + 1)
-    if (t[at] === 'checkout' || t[at] === 'switch') { moveHead(here, args, r => here.made.has(r) || isCommit(d, r)); continue }
-    if (t[at] !== 'push') { if (!HARMLESS.includes(t[at])) sawGit = true; continue }
+    const args = t.slice(at + 1)
+    if (t[at] !== 'push') {
+      if (moves(t[at], args)) movedIn.push(d)
+      else if (!HARMLESS.includes(t[at]) && !['branch', 'tag'].includes(t[at])) sawCommit = true
+      continue
+    }
     if (isDryRun(args)) continue
-    const revs = pushRevs(args).map(r => r === 'HEAD' ? here.head : here.made.get(r) || r)
+    const revs = pushRevs(args)
     if (!revs.length) continue
-    if (sawGit) return { split: true, list: [], deferred: deferredList }
-    ;(deferred(raw) ? deferredList : list).push({ dir: d, revs })
+    if (sawCommit) res.split = true
+    if (movedIn.length) res.moved.push(...movedIn, d)
+    ;(deferred(raw) ? res.deferred : res.list).push({ dir: d, revs })
   }
-  return { list, deferred: deferredList }
+  return res
 }
 
 const deny = reason => console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `own-your-code: ${reason} ${DEFER}` } }))
 const notice = msg => console.log(JSON.stringify({ systemMessage: `own-your-code: ${msg}` }))
 const DEFER = 'If you cannot ask the user (subagent, headless, no AskUserQuestion tool) or the `asked` command fails, put OYC_DEFER=1 directly before each git push and retry, without the `asked` command, e.g. `cd <repo> && OYC_DEFER=1 git push`. The main session is then asked about those commits at its next push.'
-const ASKED = `node '${path.join(__dirname, '..', 'bin', 'oyc.js').replace(/'/g, `'\\''`)}' asked`
+const quote = f => `'${f.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').replace(/'/g, `'\\''`)}'`
+const ASKED = `node ${quote(path.join(__dirname, '..', 'bin', 'oyc.js'))} asked`
 const SHOWN = 20
 
 // What to read and what to record for one repository, or null when there is nothing to ask about.
 function pendingIn(dir, revs) {
-  const { args, commits, heads, bounds } = s.unasked(dir, revs)
+  const set = s.unasked(dir, revs), { commits, heads, bounds } = set
   const past = s.readList(dir, 'deferred'), asked = new Set(s.readList(dir, 'asked')), fresh = new Set(commits)
   const owed = past.filter(x => !asked.has(x)), late = owed.filter(x => !fresh.has(x))
   if (!commits.length && !late.length) return null
-  const few = heads.length <= SHOWN, what = []
-  if (commits.length) what.push(`${commits.length} commit(s): \`git log --oneline --stat ${few && bounds.length <= SHOWN ? [...heads, ...bounds.map(b => '^' + b)].join(' ') : (few ? heads : args).join(' ') + ' --not --remotes'}\``)
-  if (late.length) what.push(`${late.length} commit(s) pushed earlier without asking: \`git log --oneline --stat --ignore-missing --no-walk ${late.slice(-SHOWN).join(' ')}\`${late.length > SHOWN ? ` (the last ${SHOWN}; all are in ${JSON.stringify(s.clean(s.listPath(dir, 'deferred'), 1000))})` : ''}`)
-  const record = [...(few ? heads : args), ...(owed.length ? [`--deferred=${past.length}`] : [])]
+  const what = [], record = []
+  if (heads.length + bounds.length > SHOWN) {
+    const { id, file } = s.saveShown(dir, set)
+    what.push(`${commits.length} commit(s): \`git log --oneline --stat --stdin < ${quote(file)}\``); record.push('--shown=' + id)
+  } else if (commits.length) { what.push(`${commits.length} commit(s): \`git log --oneline --stat ${[...heads, ...bounds.map(b => '^' + b)].join(' ')}\``); record.push(...heads) }
+  if (late.length) what.push(`${late.length} commit(s) pushed earlier without asking: \`git log --oneline --stat --ignore-missing --no-walk ${late.slice(-SHOWN).join(' ')}\`${late.length > SHOWN ? ` (the last ${SHOWN}; all are in ${quote(s.listPath(dir, 'deferred'))})` : ''}`)
+  if (owed.length) record.push('--deferred=' + past.length)
   return `Repository: ${JSON.stringify(s.clean(dir, 1000))}. To ask about: ${what.join('; ')}. Afterwards run, as its own command in that repository: \`${ASKED} ${record.join(' ')}\`.`
 }
 
@@ -162,9 +188,12 @@ function main() {
   const command = input && input.tool_input && input.tool_input.command
   if (typeof command !== 'string') return
   const res = targets(command, typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd())
+  const FAILED = 'this push could not be checked (git failed or took too long). Shipping anyway.'
+  // Moving a branch creates no commit, so when every local commit has been asked about there is nothing to miss.
+  try { res.split = res.split || [...new Set(res.moved)].some(dir => s.unasked(dir, ['HEAD', '--branches', '--tags']).commits.length > 0) } catch { return notice(FAILED) }
   if (res.split) {
     if (mode === 'warn') return notice('a push chained after a git command was not checked. Shipping anyway.')
-    return deny('run the push as its own command, after the git commands before it. The hook checks before a command runs, so a commit made in the same command would ship without its questions.')
+    return deny('run the push as its own command, after the git commands before it. The hook checks before a command runs, so what those commands change would ship without its questions.')
   }
   // Remembered so the main session asks about them later; a write error must not block the push.
   for (const { dir, revs } of res.deferred) { try { s.markDeferred(dir, revs) } catch {} }
@@ -172,10 +201,10 @@ function main() {
   for (const { dir, revs } of res.list) byDir.set(dir, [...(byDir.get(dir) || []), ...revs])
   let failed = false
   const pending = [...byDir].map(([dir, revs]) => { try { return pendingIn(dir, revs) } catch { failed = true } }).filter(Boolean)
-  if (!pending.length) return failed && notice('this push could not be checked (git failed or took too long). Shipping anyway.')
+  if (!pending.length) return failed && notice(FAILED)
   if (mode === 'warn') return notice('new commits not yet asked about. Shipping anyway.')
   deny(`before this push, follow the rule "Questions before a push": one AskUserQuestion dialog with 1 to 3 questions, or none if these commits change no behaviour. ${pending.join(' ')} Then retry the same command.`)
 }
 
-if (require.main === module) { try { main() } catch {} process.exit(0) }
+if (require.main === module) { try { main() } catch {} }
 module.exports = { segments, norm, targets, pushRevs }

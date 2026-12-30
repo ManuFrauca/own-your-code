@@ -25,17 +25,27 @@ test('markAsked records the commit of each revision, HEAD by default', () => {
 })
 test('markAsked with one bad revision throws and records nothing; the message has no control characters', () => {
   const d = repo()
-  for (const bad of ['nosuchrev', '--foo', '--deferred=x', 'x\u001b[31my'])
+  for (const bad of ['nosuchrev', '--foo', '--deferred=x', '--branches', '--shown=0123456789abcdef', '--shown=../../x', 'x\u001b[31my'])
     assert.throws(() => s.markAsked(d, ['HEAD', bad]), e => /not a commit/.test(e.message) && !/[\u0000-\u001f\u007f-\u009f]/.test(e.message))
   assert.deepEqual(asked(d), [])
   assert.throws(() => s.markAsked(tmp()), /not inside a git repository/)
   assert.throws(() => s.markAsked(repo(false)), /not a commit/)
 })
-test('markAsked: --branches and --tags take every tip, --deferred=<n> only the first n', () => {
-  const d = repo(), a = head(d); g(d, 'tag', 'v1'); const b = commit(d), c = commit(d)
-  assert.deepEqual(s.markAsked(d, ['--branches', '--tags']), [c, a])
+test('markAsked: --deferred=<n> takes only the first n', () => {
+  const d = repo(), a = head(d), b = commit(d), c = commit(d)
   fs.writeFileSync(s.listPath(d, 'deferred'), [a, b, c].join('\n') + '\n')
   assert.deepEqual(s.markAsked(d, ['--deferred=2']), [a, b])
+})
+test('saveShown and --shown: exactly the heads that were shown, once', () => {
+  const d = repo(), a = head(d), b = commit(d), { id, file } = s.saveShown(d, { heads: [b], bounds: [a] })
+  assert.equal(s.saveShown(d, { heads: [b], bounds: [a] }).id, id)
+  assert.equal(fs.readFileSync(file, 'utf8'), `${b}\n^${a}\n`)
+  assert.deepEqual(s.markAsked(d, ['--shown=' + id]), [b]); assert.ok(!fs.existsSync(file))
+  fs.symlinkSync(path.join(tmp(), 'x'), file); assert.throws(() => s.saveShown(d, { heads: [b], bounds: [a] }))
+})
+test('an asked file without a final newline is not corrupted', () => {
+  const d = repo(), a = head(d); fs.writeFileSync(s.listPath(d, 'asked'), a); const b = commit(d); s.markAsked(d)
+  assert.deepEqual(asked(d), [a, b])
 })
 test('lists ignore garbage lines', () => {
   const d = repo(), h = head(d)
@@ -57,16 +67,16 @@ test('a worktree and a symlinked folder share the lists of the repository', () =
   assert.equal(s.listPath(wt, 'asked'), s.listPath(d, 'asked')); assert.equal(s.listPath(link, 'asked'), s.listPath(d, 'asked'))
   assert.equal(s.listPath(tmp(), 'asked'), null)
 })
-test('commitOf peels tags, refuses options, and is null without commits', () => {
+test('commitsOf peels tags, refuses options, and is null without commits', () => {
   const d = repo(); g(d, 'tag', '-a', 'ann', '-m', 'x')
-  assert.equal(s.commitOf(d, 'ann'), head(d))
-  for (const [dir, rev] of [[d, '--all'], [d, 'nope'], [d, ''], [tmp(), 'HEAD'], [repo(false), 'HEAD']]) assert.equal(s.commitOf(dir, rev), null)
+  assert.deepEqual(s.commitsOf(d, ['--all', 'ann', 'nope', '', 'a\nHEAD', 'HEAD^{tree}', 'HEAD']), [null, head(d), null, null, null, null, head(d)])
+  for (const dir of [tmp(), repo(false)]) assert.deepEqual(s.commitsOf(dir, ['HEAD']), [null])
 })
 test('unasked: stops at asked commits and remotes; heads cover the set, bounds are where it stops', () => {
   const d = repo(), a = head(d), b = commit(d), c = commit(d)
-  assert.deepEqual(s.unasked(d, ['HEAD']), { args: [c], commits: [c, b, a], heads: [c], bounds: [] })
+  assert.deepEqual(s.unasked(d, ['HEAD']), { commits: [c, b, a], heads: [c], bounds: [] })
   s.markAsked(d, [a])
-  assert.deepEqual(s.unasked(d, ['HEAD']), { args: [c], commits: [c, b], heads: [c], bounds: [a] })
+  assert.deepEqual(s.unasked(d, ['HEAD']), { commits: [c, b], heads: [c], bounds: [a] })
   g(d, 'update-ref', 'refs/remotes/origin/main', b)
   assert.deepEqual(s.unasked(d, ['HEAD', b]).commits, [c])
   s.markAsked(d, [c])
@@ -77,10 +87,11 @@ test('unasked: an asked commit that no longer exists is ignored; no repository o
   assert.deepEqual(s.unasked(d, ['HEAD']).commits, [head(d)])
   for (const e of [tmp(), repo(false)]) assert.deepEqual(s.unasked(e, ['HEAD']).commits, [])
 })
-test('unasked: remote.*.push, mirror and push.default=matching widen a plain push to every branch and tag', () => {
+test('unasked: remote.*.push, mirror and push.default=matching widen a push with no refspec, not an explicit HEAD', () => {
   for (const [k, v] of [['remote.origin.push', 'refs/heads/*'], ['remote.origin.mirror', 'true'], ['push.default', 'matching']]) {
-    const d = repo(); assert.deepEqual(s.unasked(d, ['HEAD']).args, [head(d)])
-    g(d, 'config', k, v); assert.deepEqual(s.unasked(d, ['HEAD']).args, [head(d), '--branches', '--tags'])
+    const d = repo(); s.markAsked(d); g(d, 'checkout', '-q', '-b', 'side'); const side = commit(d); g(d, 'checkout', '-q', '-')
+    assert.deepEqual(s.unasked(d, ['--default']).commits, [])
+    g(d, 'config', k, v); assert.deepEqual(s.unasked(d, ['--default']).commits, [side]); assert.deepEqual(s.unasked(d, ['HEAD']).commits, [])
   }
 })
 test('CLI: records and prints the count; bad input fails with a message', () => {

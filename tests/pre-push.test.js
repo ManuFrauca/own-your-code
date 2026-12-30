@@ -9,9 +9,9 @@ const HOOK = path.join(__dirname, '..', 'hooks', 'pre-push.js')
 const OYC = path.join(__dirname, '..', 'bin', 'oyc.js')
 
 // --- parsing, without git ---
-const tg = (c, isCommit = () => false) => targets(c, '/x', isCommit)
+const tg = c => targets(c, '/x')
 const dirs = c => tg(c).list.map(e => e.dir)
-const revs = (c, isCommit) => tg(c, isCommit).list.map(e => e.revs)
+const revs = c => tg(c).list.map(e => e.revs)
 
 test('pushes', () => {
   for (const c of ['git push', 'git push origin main', 'git -C sub push', 'cd x && git push', 'npm test; git push -u origin f',
@@ -33,10 +33,10 @@ test('folders: follows cd and -C, ignores cd - and variables', () => {
 })
 test('pushRevs', () => {
   for (const [args, want] of [
-    ['', ['HEAD']], ['origin', ['HEAD']], ['origin a +b:c :gone HEAD:refs/heads/x', ['a', 'b', 'HEAD']], ['-u -o x origin a', ['a']], ['--repo=origin other', ['other']], ['--repo origin other', ['other']],
+    ['', ['--default']], ['origin', ['--default']], ['origin HEAD', ['HEAD']], ['origin a +b:c :gone HEAD:refs/heads/x', ['a', 'b', 'HEAD']], ['-u -o x origin a', ['a']], ['--repo=origin other', ['other']], ['--repo origin other', ['other']],
     ['origin tag v1', ['v1']], ['--all', ['--branches']], ['--branches', ['--branches']], ['--mirror origin', ['--branches', '--tags']], ['origin --tags', ['--tags']],
     ['origin :', ['--branches']], ['origin +:', ['--branches']], ['origin refs/heads/*:refs/heads/*', ['--branches']], ['origin refs/tags/*', ['--tags']], ['origin refs/*', ['--branches', '--tags']],
-    ['origin --delete x', []], ['origin -d x', []], ['origin :old', []], ['origin --tags :old', ['--tags']], ['origin > f', ['HEAD']], ['origin >f', ['HEAD']], ['origin 2>&1', ['HEAD']]])
+    ['origin --delete x', []], ['origin -d x', []], ['origin :old', []], ['origin --tags :old', ['--tags']], ['origin > f', ['--default']], ['origin >f', ['--default']], ['origin 2>&1 feat', ['feat']], ['origin &> log feat', ['feat']], ['origin >| log feat', ['feat']]])
     assert.deepEqual(pushRevs(args.split(' ').filter(Boolean)), want, args)
 })
 test('the current branch written as a substitution is HEAD, quoted or not', () => {
@@ -44,31 +44,37 @@ test('the current branch written as a substitution is HEAD, quoted or not', () =
     assert.deepEqual(revs(c), [['HEAD']], c)
   assert.deepEqual(revs('git push origin "$BRANCH"'), [['$BRANCH']])
 })
-test('checkout and switch before a push: the push is checked on the branch they leave', () => {
-  const has = (d, r) => ['main', 'feat', '@{-1}'].includes(r)
-  for (const [c, want] of [['git switch -c f && git push -u origin f', 'HEAD'], ['git checkout -qb f && git push -u origin HEAD', 'HEAD'], ['git checkout -b f main && git push origin f', 'main'],
-    ['git switch feat && git push', 'feat'], ['git checkout - && git push', '@{-1}'], ['git checkout pkg.json && git push', 'HEAD'], ['git checkout main -- a.txt && git push', 'HEAD'],
-    ['git switch -c f feat && git switch main && git switch f && git push', 'feat'], ['git -C /other switch feat && git push', 'HEAD']])
-    assert.deepEqual(revs(c, has), [[want]], c)
+test('a command that only moves HEAD, a branch or a tag is reported with the folders to check', () => {
+  for (const c of ['git switch -c f && git push -u origin f', 'git switch -- f && git push', 'git checkout main && git push', 'git tag v2 && git push --tags', 'git branch -M main && git push -u origin main', 'git worktree add ../w f && git push'])
+    { const r = tg(c); assert.deepEqual([r.split, r.moved], [false, ['/x', '/x']], c) }
+  assert.deepEqual(tg('git -C /a switch f && cd /b && git push').moved, ['/a', '/b'])
+  for (const c of ['git branch --show-current && git push', 'git tag -l && git push', 'git push && git switch f', 'git switch f && git push origin --delete old']) assert.deepEqual(tg(c).moved, [], c)
 })
 test('split: a command that can create a commit, or an alias, before a push', () => {
   for (const c of ['git commit -m y && git push', 'git merge x && git push', 'git pull && git push', 'git ci -m x && git push', 'git init && git add . && git commit -m i && git push',
-    'git commit -m y && OYC_DEFER=1 git push', "cat > n <<'EOF'\nit's\nEOF\ngit commit -m n && git push", 'git commit -m "$(cat <<\'EOF\'\nsay "don\'t retry"\nEOF\n)" && git push'])
+    'git commit -m y && OYC_DEFER=1 git push', "cat > n <<'EOF'\nit's\nEOF\ngit commit -m n && git push", 'git commit -m "$(cat <<\'EOF\'\nsay "don\'t (retry"\nEOF\n)" && git push', "cat <<'END TEXT'\ndon't\nEND TEXT\ngit commit -m n; git push"])
     assert.equal(tg(c).split, true, c)
 })
 test('no split: read-only commands, pushes that only delete, and commits after the push', () => {
   for (const c of ['git status && git push', 'git fetch && git push', 'git add -A && git push', 'git push --dry-run && git push', 'git --version && git push', 'git rev-list --count HEAD && git push',
     'npm test && git push', 'git push && git commit -m y', 'git commit -m y && git push origin --delete old', 'git checkout main && git push origin --delete old'])
-    assert.equal(tg(c).split, undefined, c)
+    assert.equal(tg(c).split, false, c)
 })
 test('OYC_DEFER=1 defers only the push it is directly before', () => {
   for (const [c, gated, deferred] of [['OYC_DEFER=1 git push', 0, 1], ['env OYC_DEFER=1 git push', 0, 1], ['OYC_DEFER=1 true && git push', 1, 0], ['OYC_DEFER=1 git push && git push', 1, 1], ['git push OYC_DEFER=1', 1, 0], ['OYC_DEFER=0 git push', 1, 0]])
     { const r = tg(c); assert.deepEqual([r.list.length, r.deferred.length], [gated, deferred], c) }
 })
+test('long commands are parsed quickly', () => {
+  const t = Date.now()
+  for (const c of [`echo "<<${'X'.repeat(45000)}"\n${'x\n'.repeat(1e5)}`, `cat <<EOF\n${'x\n'.repeat(1e5)}`, '"$('.repeat(5e4)]) segments(c)
+  assert.ok(Date.now() - t < 2000)
+})
 test('segments and norm', () => {
   assert.deepEqual(segments('git push # a; b'), [['git', 'push']])
   assert.deepEqual(segments('echo a#b'), [['echo', 'a#b']])
   assert.deepEqual(segments("cat <<'EOF'\ngit push\nEOF\ngit status"), [['cat'], ['git', 'status']])
+  assert.deepEqual(segments('a 2>&1 b &> c; d&>e'), [['a', '2>&1', 'b', '&>', 'c'], ['d', '&>e']])
+  assert.deepEqual(segments('echo "$(echo "a (b)" $(date))" z; git push'), [['echo', '$(echo a (b) $(date))', 'z'], ['git', 'push']])
   assert.deepEqual(norm(['timeout', '60', '/usr/bin/git', 'push']), ['git', 'push'])
 })
 
@@ -85,7 +91,7 @@ const asked = (d, ...a) => assert.equal(spawnSync('node', [OYC, 'asked', ...a], 
 // Runs the `asked` command exactly as the message gives it, through a shell.
 const obey = (d, out) => assert.equal(spawnSync('sh', ['-c', reason(out).match(/`(node '[^`]*)`/)[1]], { cwd: d, env: gitEnv() }).status, 0)
 // The commits listed by the first `git log` command in the message.
-const listed = (d, out) => git(d, ...reason(out).match(/`git (log [^`]*)`/)[1].replace('--stat', '--format=%H').replace('--oneline ', '').split(' ')).split('\n').filter(Boolean)
+const listed = (d, out) => spawnSync('sh', ['-c', reason(out).match(/`(git log [^`]*)`/)[1].replace('--oneline --stat', '--format=%H')], { cwd: d, env: gitEnv(), encoding: 'utf8' }).stdout.split('\n').filter(Boolean)
 const withRemote = () => {
   const d = repo(), b = tmp(); git(b, 'init', '-q', '--bare'); git(d, 'remote', 'add', 'origin', b); git(d, 'push', '-q', 'origin', 'HEAD:main'); return d
 }
@@ -101,12 +107,18 @@ test('every unasked commit is listed, however many there are, and none already a
   const out = run(d, 'git push'), l = listed(d, out)
   assert.equal(l.length, 26); assert.ok(l.includes(first)); assert.match(reason(out), /: 26 commit\(s\)/)
 })
-test('many branches: one short message, and one answer covers them', () => {
+test('many branches: one short message, and the answer covers what was shown, not what came later', () => {
   const d = repo(), base = head(d); asked(d)
   for (let i = 0; i < 25; i++) { git(d, 'checkout', '-q', '-b', 'b' + i, base); commit(d, 'c' + i) }
-  const out = run(d, 'git push --all')
-  assert.ok(reason(out).length < 1500); assert.equal(listed(d, out).length, 26 - 1 + 1) // the token form also shows the asked base
-  obey(d, out); assert.equal(run(d, 'git push --all'), '')
+  const out = run(d, 'git push --all'), late = commit(d, 'late')
+  assert.ok(reason(out).length < 1500); assert.equal(listed(d, out).length, 25)
+  obey(d, out); const again = run(d, 'git push --all'); assert.deepEqual(listed(d, again), [late]); obey(d, again); assert.equal(run(d, 'git push --all'), '')
+})
+test('moving a branch or tag before the push: stopped only while some local commit is unasked', () => {
+  const d = repo(); asked(d); git(d, 'checkout', '-q', '-b', 'feat'); commit(d); git(d, 'checkout', '-q', '-')
+  const cs = ['git switch feat && git push', 'git switch -- feat && git push -u origin HEAD', 'git switch "$B" && cd sub && git push origin HEAD', 'git tag v2 feat && git push origin --tags', 'git branch -M feat && git push -u origin feat', 'git switch feat && OYC_DEFER=1 git push']
+  for (const c of cs) assert.match(reason(run(d, c)), /run the push as its own command/, c)
+  asked(d, 'feat'); for (const c of cs) assert.equal(run(d, c), '', c)
 })
 test('a tag that points to a tag is asked about once', () => {
   const d = withRemote(); commit(d); git(d, 'tag', '-a', 't1', '-m', 'x'); git(d, 'tag', '-a', 't2', 't1', '-m', 'y')
@@ -120,7 +132,7 @@ test('a tag-only commit is caught by --tags, --mirror and a wildcard', () => {
 test('a named branch is checked on that branch; an unknown name checks every branch', () => {
   const d = repo(); asked(d); git(d, 'checkout', '-q', '-b', 'other'); const tip = commit(d); git(d, 'checkout', '-q', '-')
   assert.equal(run(d, 'git push'), '')
-  for (const c of ['git push origin other', 'git push origin "$BRANCH"', 'git push --all', 'git push >log origin other', 'git switch other && git push']) assert.deepEqual(listed(d, run(d, c)), [tip], c)
+  for (const c of ['git push origin other', 'git push origin "$BRANCH"', 'git push --all', 'git push >log origin other', 'git push origin 2>&1 other']) assert.deepEqual(listed(d, run(d, c)), [tip], c)
   git(d, 'config', 'remote.origin.push', 'refs/heads/other'); assert.deepEqual(listed(d, run(d, 'git push origin')), [tip])
 })
 test('commits already on a remote are silent; a new one is not', () => {
@@ -190,10 +202,12 @@ test('silent: no commits, no repository, not a push, CI, OYC_DISABLE, bad input'
   const d = repo(); assert.equal(run(d, 'git status'), ''); assert.equal(run(d, 'git push', { CI: '1' }), ''); assert.equal(run(d, 'git push', { OYC_DISABLE: '1' }), '')
   for (const raw of ['not json', '', 'null', '{"tool_input":{"command":5}}', '[]']) assert.equal(run(d, { raw }), '', raw)
 })
-test('1,000 unpushed branches are checked well inside the 10 second limit', () => {
+test('1,000 unpushed branches, all or named one by one, are checked well inside the 10 second limit', () => {
   const d = repo(), h = head(d); let f = 'feature done\n'
   for (let i = 1; i <= 1000; i++) f += `commit refs/heads/b${i}\ncommitter a <a@example.com> ${1700000000 + i} +0000\ndata 1\nx\nfrom ${h}\n\n`
   assert.equal(spawnSync('git', ['-C', d, 'fast-import', '--quiet'], { input: f + 'done\n', env: gitEnv() }).status, 0)
   const t = Date.now(), out = run(d, 'git push origin "$BRANCH"')
-  assert.match(reason(out), /: 1001 commit\(s\)/); assert.ok(Date.now() - t < 5000); obey(d, out); assert.equal(run(d, 'git push --all'), '')
+  assert.match(reason(out), /: 1001 commit\(s\)/); assert.ok(Date.now() - t < 5000)
+  const named = run(d, 'git push origin ' + Array.from({ length: 1000 }, (_, i) => 'b' + (i + 1)).join(' '))
+  assert.equal(listed(d, named).length, 1001); assert.ok(Date.now() - t < 9000); obey(d, out); assert.equal(run(d, 'git push --all'), '')
 })
