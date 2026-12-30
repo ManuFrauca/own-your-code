@@ -16,7 +16,7 @@ const revs = c => tg(c).list.map(e => e.revs)
 test('pushes', () => {
   for (const c of ['git push', 'git push origin main', 'git -C sub push', 'cd x && git push', 'npm test; git push -u origin f',
     'git -c user.name=x push', 'git --no-pager push', 'git --git-dir=.git --work-tree=. push', 'git --git-dir .git push', 'true | git push', 'git push || echo no',
-    'FOO=1 git push', 'git push -- -n', 'git push -onotify', 'git push -nu origin x', 'git push origin -- --dry-run', 'env FOO=1 git push', 'command git push', 'sudo env git push',
+    'FOO=1 git push', 'TOKEN=$(gh auth token -u x) git push -u origin f', 'A=$(b "$(c d)" (e)) git push', 'X=$(a; b) env git push', 'git push -- -n', 'git push -onotify', 'git push -nu origin x', 'git push origin -- --dry-run', 'env FOO=1 git push', 'command git push', 'sudo env git push',
     '/usr/bin/git push', 'timeout 60 git push', 'time git push', 'nice git push', 'xargs git push', 'git push # publish', 'git push \\\norigin', 'echo x # note\ngit push', 'cat <<< x\ngit push'])
     assert.equal(tg(c).list.length, 1, c)
 })

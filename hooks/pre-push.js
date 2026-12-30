@@ -11,11 +11,13 @@ const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))/y
 // git aliases, and a redirection before the command (`>/dev/null git push`).
 function segments(cmd) {
   cmd = cmd.replace(CURRENT, 'HEAD')
-  // subs: one entry per open `"$(`, inside which quotes start afresh; its value counts the parentheses open in it.
+  // subs: one entry per open `$(`, which is part of one word and inside which quotes start afresh: the parentheses open
+  // in it, and the quote to go back to.
   const out = [], docs = [], subs = []; let toks = [], cur = '', has = false, q = null, redir = -1, heredocs = true
   const word = () => { if (has) toks.push(cur); cur = ''; has = false }
   const seg = () => { word(); if (toks.length) out.push(toks); toks = [] }
   const add = x => { cur += x; has = true }
+  const open = () => { subs.push({ depth: 0, q }); q = null; add('$(') }
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i], next = cmd[i + 1]
     if (q === "'") { if (c === q) q = null; else cur += c }
@@ -23,7 +25,7 @@ function segments(cmd) {
     else if (c === '\\' && next !== undefined) { add(next); i++ }
     else if (q) {
       if (c === q) q = null
-      else if (c === '$' && next === '(') { subs.push(0); q = null; cur += '$('; i++ }
+      else if (c === '$' && next === '(') { open(); i++ }
       else cur += c
     }
     else if (c === '"' || c === "'") { q = c; has = true }
@@ -48,12 +50,15 @@ function segments(cmd) {
     }
     else if (c === '#' && (subs.length ? /[\s(]/.test(cmd[i - 1]) : !has)) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++ }
     else if (subs.length) {
-      if (c === '(') subs[subs.length - 1]++
-      else if (c === ')' && !subs[subs.length - 1]--) { subs.pop(); q = '"' }
+      const sub = subs[subs.length - 1]
+      if (c === '$' && next === '(') { open(); i++; continue }
+      if (c === '(') sub.depth++
+      else if (c === ')' && !sub.depth--) q = subs.pop().q
       cur += c
     }
     else if (redir === i - 1 && (c === '&' || (c === '|' && cmd[i - 1] === '>'))) add(c) // `2>&1`, `>|`
     else if (c === '&' && next === '>') { word(); add(c) }
+    else if (c === '$' && next === '(') { open(); i++ }
     else if (c === ';' || c === '|' || c === '&' || c === '\n') seg()
     else if (/\s/.test(c)) word()
     else { add(c); if (c === '<' || c === '>') redir = i }
