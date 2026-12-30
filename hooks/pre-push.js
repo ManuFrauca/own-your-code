@@ -58,9 +58,9 @@ function segments(cmd) {
     else if (/\s/.test(c)) word()
     else { add(c); if (c === '<' || c === '>') redir = i }
   }
-  // An open quote at the end means this parser lost track: split crudely, so a push is stopped rather than missed.
-  if (q || subs.length) return cmd.split(/[;&|\n]+/).map(l => l.trim().split(/\s+/)).filter(l => l[0])
   seg()
+  // An open quote at the end means this parser lost track, perhaps with a push inside it.
+  if (q || subs.length) out.lost = /\bgit\b.*\bpush\b/.test(cmd)
   return out
 }
 
@@ -138,7 +138,8 @@ const moves = (sub, args) => ['checkout', 'switch', 'worktree'].includes(sub) ||
 function targets(command, cwd) {
   let dir = cwd, sawCommit = false
   const res = { list: [], deferred: [], split: false, moved: [] }, movedIn = []
-  for (const raw of segments(command)) {
+  const parts = segments(command)
+  for (const raw of parts) {
     const t = norm(raw)
     if (t[0] === 'cd') {
       const to = t.slice(1).find(a => !/^-[LPe@]+$|^--$/.test(a))
@@ -151,7 +152,7 @@ function targets(command, cwd) {
     for (let i = 1; i < at; i++) if (t[i] === '-C' && t[i + 1] && !t[i + 1].includes('$')) d = expand(d, t[++i])
     const args = t.slice(at + 1)
     if (t[at] !== 'push') {
-      if (moves(t[at], args)) movedIn.push({ dir: d, revs: args.filter(a => !a.startsWith('-')) })
+      if (moves(t[at], args)) movedIn.push({ dir: d, revs: args.map(a => a === '-' ? '@{-1}' : a).filter(a => !a.startsWith('-')) })
       else if (!HARMLESS.includes(t[at]) && !['branch', 'tag'].includes(t[at])) sawCommit = true
       continue
     }
@@ -162,6 +163,7 @@ function targets(command, cwd) {
     if (movedIn.length) res.moved.push(...movedIn, { dir: d, revs })
     ;(deferred(raw) ? res.deferred : res.list).push({ dir: d, revs })
   }
+  if (parts.lost) { res.split = res.split || sawCommit; res.moved.push(...movedIn, { dir, revs: [] }) }
   return res
 }
 
@@ -188,9 +190,14 @@ function pendingIn(dir, revs) {
   return `Repository: ${JSON.stringify(s.clean(dir, 1000))}. To ask about: ${what.join('; ')}. Afterwards run, as its own command in that repository: \`${ASKED} ${record.join(' ')}\`.`
 }
 
+const byFolder = entries => { const m = new Map(); for (const { dir, revs } of entries) m.set(dir, [...(m.get(dir) || []), ...revs]); return m }
+
 function main() {
   const mode = s.mode()
   if (process.env.CI || process.env.OYC_DISABLE === '1' || mode === 'off') return
+  // Under the hook's own 10 second limit, past which the push would go ahead with no notice.
+  const start = Date.now(), LIMIT = 8000
+  s.limit(LIMIT)
   const input = JSON.parse(require('fs').readFileSync(0, 'utf8'))
   const command = input && input.tool_input && input.tool_input.command
   if (typeof command !== 'string') return
@@ -198,17 +205,15 @@ function main() {
   const FAILED = 'this push could not be checked (git failed or took too long). Shipping anyway.'
   let failed = false
   // Moving a branch creates no commit, so when every local commit (and any commit named) has been asked about there is nothing to miss.
-  for (const { dir, revs } of res.moved) { try { res.split = res.split || s.unasked(dir, ['HEAD', '--branches', '--tags', ...revs]).commits.length > 0 } catch { failed = true } }
+  for (const [dir, revs] of byFolder(res.moved)) { try { res.split = res.split || s.unasked(dir, ['HEAD', '--branches', '--tags', ...revs]).commits.length > 0 } catch { failed = true } }
   if (res.split) {
     if (mode === 'warn') return notice('a push chained after a git command was not checked. Shipping anyway.')
     return deny('run the push as its own command, after the git commands before it. The hook checks before a command runs, so what those commands change would ship without its questions.')
   }
   // Remembered so the main session asks about them later; a write error must not block the push.
   for (const { dir, revs } of res.deferred) { try { s.markDeferred(dir, revs) } catch {} }
-  const byDir = new Map()
-  for (const { dir, revs } of res.list) byDir.set(dir, [...(byDir.get(dir) || []), ...revs])
-  const pending = [...byDir].map(([dir, revs]) => { try { return pendingIn(dir, revs) } catch { failed = true } }).filter(Boolean)
-  if (!pending.length) return failed && notice(FAILED)
+  const pending = [...byFolder(res.list)].map(([dir, revs]) => { try { return pendingIn(dir, revs) } catch { failed = true } }).filter(Boolean)
+  if (!pending.length) return (failed || Date.now() - start >= LIMIT) && notice(FAILED)
   if (mode === 'warn') return notice('new commits not yet asked about. Shipping anyway.')
   deny(`before this push, follow the rule "Questions before a push": one AskUserQuestion dialog with 1 to 3 questions, or none if these commits change no behaviour. ${pending.join(' ')} Then retry the same command.`)
 }

@@ -65,8 +65,11 @@ test('OYC_DEFER=1 defers only the push it is directly before', () => {
     { const r = tg(c); assert.deepEqual([r.list.length, r.deferred.length], [gated, deferred], c) }
 })
 test('a push is not hidden by text that looks like a heredoc, a quote or a redirection', () => {
-  for (const c of ['x=1; echo $((1<<x))\ngit push', 'cat <<EOF\nnever closed\ngit push', 'echo "$(ls # it\'s\n)" && git push', 'echo a\\>& git push', 'echo "a>"& git push', 'echo "a>"| git push', 'echo "$(case x in x) echo "it\'s";; esac)" && git push'])
+  for (const c of ['x=1; echo $((1<<x))\ngit push', 'cat <<EOF\nnever closed\ngit push', 'echo "$(ls # it\'s\n)" && git push', 'echo a\\>& git push', 'echo "a>"& git push', 'echo "a>"| git push'])
     assert.equal(tg(c).list.length, 1, c)
+  const lost = 'echo "$(case x in x) echo "it\'s";; esac)"' // valid shell that this parser cannot follow
+  assert.deepEqual(tg(`cd "/a b" && ${lost} && git push`).moved, [{ dir: '/a b', revs: [] }])
+  assert.equal(tg(`git commit -m x && ${lost} && git push`).split, true); assert.deepEqual(tg(lost).moved, [])
 })
 test('long commands are parsed quickly', () => {
   const t = Date.now()
@@ -127,7 +130,16 @@ test('moving a branch or tag before the push: stopped only while some local comm
 test('checking out a commit that no branch has, then pushing it', () => {
   const d = repo(), base = head(d); git(d, 'checkout', '-q', '--detach'); const lost = commit(d); git(d, 'checkout', '-q', '-'); asked(d, base)
   assert.equal(run(d, 'git push'), '')
+  assert.match(reason(run(d, 'git checkout - && git push origin HEAD:x')), /own command/)
   for (const c of [`git checkout ${lost} && git push origin HEAD:x`, `git tag v1 ${lost} && git push --tags`]) assert.match(reason(run(d, c)), /own command/, c)
+})
+test('many moves in one folder are checked once, and a slow git ends in a notice before the hook limit', () => {
+  const d = repo(); asked(d); const bin = tmp(), log = path.join(bin, 'log'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
+  const fake = body => fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n${body}\nexec '${real}' "$@"\n`, { mode: 0o755 }), env = { PATH: `${bin}:${process.env.PATH}` }
+  fake(`echo "$3" >> '${log}'`); assert.equal(run(d, 'git switch a; '.repeat(200) + 'git push', env), '')
+  assert.equal(fs.readFileSync(log, 'utf8').split('rev-list').length - 1, 2)
+  fake('case "$3" in rev-list) exec sleep 30;; esac'); const t = Date.now()
+  assert.match(JSON.parse(run(d, 'git switch a; git push; git -C . push', env)).systemMessage, /could not be checked/); assert.ok(Date.now() - t < 9500)
 })
 test('a damaged repository does not stop another push in the command from being checked', () => {
   const bad = repo(), gone = head(bad), ok = repo(); commit(bad); fs.rmSync(path.join(bad, '.git', 'objects', gone.slice(0, 2), gone.slice(2)))
